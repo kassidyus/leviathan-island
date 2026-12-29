@@ -1,0 +1,23 @@
+#pragma code_page(65001)
+1 ICON "assets/icon.ico"
+1 VERSIONINFO
+FILEVERSION 1,2,0,0
+PRODUCTVERSION 1,2,0,0
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", "LEVIATHAN Island"
+   VALUE "ProductName", "LEVIATHAN Island"
+   VALUE "CompanyName", "KASSIDY"
+   VALUE "FileVersion", "1.2.0"
+   VALUE "ProductVersion", "1.2.0"
+   VALUE "OriginalFilename", "LEVIATHAN-Island.exe"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 0x04B0
+ END
+END

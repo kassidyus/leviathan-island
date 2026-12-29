@@ -1,0 +1,7 @@
+target/
+tw/
+tf/
+d/
+*.png
+*.log
+installer/*.exe

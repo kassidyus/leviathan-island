@@ -1,0 +1,27 @@
+# Новая версия: поменяй version в Cargo.toml и отправь метку, например v1.0.1
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка
+        shell: bash
+        run: |
+          test "v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" = "$GITHUB_REF_NAME"
+          RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked
+      - name: Установщик
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /INPUTCHARSET UTF8 "/DVERSION=$($env:GITHUB_REF_NAME.TrimStart('v'))" installer\island.nsi
+      - name: Публикация
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" installer/LEVIATHAN-Island-Setup.exe --title "LEVIATHAN Island $GITHUB_REF_NAME" --generate-notes

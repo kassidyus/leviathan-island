@@ -1,0 +1,6 @@
+#if defined(_WIN32) && !defined(THREAD_POWER_THROTTLING_CURRENT_VERSION)
+#include <windows.h>
+#define THREAD_POWER_THROTTLING_CURRENT_VERSION 1
+#define THREAD_POWER_THROTTLING_EXECUTION_SPEED 1
+typedef struct { ULONG Version, ControlMask, StateMask; } THREAD_POWER_THROTTLING_STATE;
+#endif

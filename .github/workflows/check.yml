@@ -1,0 +1,64 @@
+# Сборка и проверка на настоящей Windows при каждом изменении
+name: check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked
+          cargo build --release --locked --features frames --target-dir test
+      - name: Установщик
+        shell: pwsh
+        run: |
+          choco install nsis ffmpeg -y --no-progress
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /INPUTCHARSET UTF8 /V2 "/DVERSION=$((Select-String -Path Cargo.toml '^version = "(.+)"').Matches[0].Groups[1].Value)" installer\island.nsi
+      - name: Тихая установка и запуск
+        shell: pwsh
+        run: |
+          Start-Process installer\LEVIATHAN-Island-Setup.exe /S -Wait
+          Start-Sleep 12
+          $p = Get-Process LEVIATHAN-Island
+          "Память: $([math]::Round($p.WorkingSet64/1MB)) МБ"
+          $a = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 20; $p.Refresh()
+          "Процессор в покое: $([math]::Round(($p.TotalProcessorTime.TotalMilliseconds-$a)/200,2))% одного ядра"
+          Stop-Process $p
+      - name: Модель речи и распознавание
+        shell: pwsh
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\LEVIATHAN Island"
+          $p = Start-Process "$d\LEVIATHAN-Island.exe" "--get-model 0 0" -Wait -PassThru
+          "Скачивание модели, код $($p.ExitCode)"
+          Import-Module "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"; refreshenv | Out-Null
+          Invoke-WebRequest https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.6/samples/jfk.mp3 -OutFile jfk.mp3
+          ffmpeg -v error -y -i jfk.mp3 -ar 16000 -ac 1 in.wav
+          $t = Measure-Command { & "$d\whisper.exe" -m "$env:LOCALAPPDATA\LEVIATHAN Island\speech\model.bin" -f in.wav -l auto -nt -np -oj -of out 2>$null }
+          "Распознавание: $([math]::Round($t.TotalSeconds,1)) с"
+          Get-Content out.json -Encoding utf8 | Select-String '"language"|"text"'
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Запись экрана, повтор, склейка
+        shell: pwsh
+        run: |
+          try { Install-WindowsFeature Server-Media-Foundation | Out-Null } catch {}
+          Import-Module "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"; refreshenv | Out-Null
+          mkdir C:\P -Force | Out-Null
+          $p = Start-Process test\release\LEVIATHAN-Island.exe --livetest -PassThru
+          $p.WaitForExit(240000) | Out-Null
+          Get-Content "$env:LOCALAPPDATA\LEVIATHAN Island\log.txt" -Encoding utf8 | Select-Object -Last 40
+          Get-ChildItem "$([Environment]::GetFolderPath('MyPictures'))\LEVIATHAN Island" -Filter *.mp4 | ForEach-Object {
+            "== $($_.Name) $($_.Length)"
+            ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,nb_frames,duration,sample_rate,channels -of compact $_.FullName
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LEVIATHAN-Island-Setup
+          path: installer/LEVIATHAN-Island-Setup.exe
