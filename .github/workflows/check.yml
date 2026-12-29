@@ -52,6 +52,17 @@ jobs:
           $l = Get-Content "$env:LOCALAPPDATA\LEVIATHAN Island\log.txt" -Encoding utf8 | Select-String 'проба речи'
           $l
           if ($p.ExitCode -ne 0 -or @($l | Select-String 'Лукоморья').Count -ne 2) { exit 1 }
+      - name: ИИ и видеокарта
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $f = "$env:LOCALAPPDATA\LEVIATHAN Island\log.txt"
+          $n = @(Get-Content $f -Encoding utf8).Count
+          $p = Start-Process test\release\LEVIATHAN-Island.exe --aitest -PassThru
+          $p.WaitForExit(180000) | Out-Null
+          $l = Get-Content $f -Encoding utf8 | Select-Object -Skip $n
+          $l
+          if (@($l | Select-String 'верная true, подменённая false|открытым текстом false|видеокарта:').Count -ne 3) { exit 1 }
       - name: Запись экрана, повтор, склейка
         if: always()
         timeout-minutes: 8

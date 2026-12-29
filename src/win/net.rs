@@ -241,8 +241,19 @@ pub fn lrc(s: &str) -> Vec<(f64, String)> {
     o
 }
 
-// ---------- Claude ----------
-pub fn claude(key: &str, sys: &str, msgs: &[(bool, String)]) -> Result<String, String> {
+// ---------- ИИ ----------
+/// Ответ выбранного сервиса, i — номер в AIS.
+pub fn ai(i: usize, key: &str, sys: &str, msgs: &[(bool, String)]) -> Result<String, String> {
+    // у бесплатного Groq лимит слов в минуту, длинный разговор туда целиком не влезет
+    let msgs = tail(msgs, if AIS[i].id == "groq" { 8000 } else { 60000 });
+    if i == AI_GPT && key.is_empty() { gpt::ask(sys, &msgs) } else if AIS[i].id == "claude" { claude(key, sys, &msgs) } else { other(AIS[i].id, key, sys, &msgs) }
+}
+fn other(id: &str, key: &str, sys: &str, msgs: &[(bool, String)]) -> Result<String, String> {
+    let (url, body) = crate::ai::ask(id, sys, msgs);
+    let (c, r) = http("POST", url, &format!("content-type: application/json\r\nauthorization: Bearer {key}"), Some(body.to_string().as_bytes()), 4 << 20)?;
+    crate::ai::text(c, &serde_json::from_slice(&r).unwrap_or_default())
+}
+fn claude(key: &str, sys: &str, msgs: &[(bool, String)]) -> Result<String, String> {
     let m: Vec<Value> = msgs.iter().map(|(me, t)| json!({"role": if *me { "user" } else { "assistant" }, "content": t})).collect();
     let b = json!({"model": "claude-haiku-5-5", "max_tokens": 2000, "system": sys, "messages": m}).to_string();
     let (c, r) = http("POST", "https://api.anthropic.com/v1/messages", &format!("content-type: application/json\r\nanthropic-version: 2023-06-01\r\nx-api-key: {key}"), Some(b.as_bytes()), 4 << 20)?;
@@ -252,24 +263,38 @@ pub fn claude(key: &str, sys: &str, msgs: &[(bool, String)]) -> Result<String, S
             let t: String = v["content"].as_array().into_iter().flatten().filter_map(|x| x["text"].as_str()).collect();
             if t.is_empty() { Err("Пустой ответ, попробуй ещё раз".into()) } else { Ok(t) }
         }
-        401 | 403 => Err("Ключ не подошёл. Проверь его в настройках".into()),
-        429 => Err("Слишком часто или кончился лимит ключа. Подожди немного".into()),
-        529 | 500..=599 => Err("Сервис перегружен, попробуй чуть позже".into()),
-        _ => Err(format!("Ошибка {c}: {}", v["error"]["message"].as_str().unwrap_or("неизвестная"))),
+        _ => Err(crate::ai::fail(c, &v)),
     }
 }
 
-/// Подходит ли ключ. Запросы бесплатные: список моделей и остаток знаков.
-pub fn key_ok(which: usize, k: &str) -> Result<bool, String> {
-    let (u, h) = if which == 0 {
-        ("https://api.anthropic.com/v1/models".to_string(), format!("anthropic-version: 2023-06-01\r\nx-api-key: {k}"))
+/// Подходит ли ключ; если нет, то почему. Запросы бесплатные: список моделей и остаток знаков.
+pub fn key_ok(which: usize, k: &str) -> Result<Result<(), &'static str>, String> {
+    let (u, h) = if which < DL {
+        let b = format!("authorization: Bearer {k}");
+        match AIS[which].id {
+            "claude" => ("https://api.anthropic.com/v1/models".to_string(), format!("anthropic-version: 2023-06-01\r\nx-api-key: {k}")),
+            "groq" => ("https://api.groq.com/openai/v1/models".into(), b),
+            "openai" => ("https://api.openai.com/v1/models".into(), b),
+            "deepseek" => ("https://api.deepseek.com/models".into(), b),
+            _ => ("https://openrouter.ai/api/v1/key".into(), b),
+        }
     } else {
         (format!("https://{}/v2/usage", if k.ends_with(":fx") { "api-free.deepl.com" } else { "api.deepl.com" }), format!("authorization: DeepL-Auth-Key {k}"))
     };
     match http("GET", &u, &h, None, 4 << 20)?.0 {
-        200 => Ok(true),
-        401 | 403 => Ok(false),
+        200 => Ok(Ok(())),
+        403 if which < DL => Ok(Err("Сервис не пустил: нет доступа или твоя страна")),
+        401 | 403 => Ok(Err("Ключ не подошёл, скопируй его заново")),
         c => Err(format!("ответ {c}")),
+    }
+}
+
+/// Без настоящих ключей: доходит ли запрос до каждого сервиса и понятен ли отказ.
+#[cfg(feature = "frames")]
+pub fn ai_test() {
+    gpt::selftest();
+    for (i, a) in AIS.iter().enumerate() {
+        super::log(&format!("проба ИИ {}: ключ {:?}, вопрос {:?}", a.name, key_ok(i, "sk-0000"), ai(i, "sk-0000", "Отвечай коротко", &[(true, "Привет".into())])));
     }
 }
 

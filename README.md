@@ -20,10 +20,10 @@
 | **Мгновенный повтор** | Держит в запасе последние 30 секунд, 1, 3 или 5 минут и сохраняет их по клавише |
 | **Перевод** | Говоришь, программа распознаёт речь на твоём компьютере и переводит на один из 12 языков. Перевод сразу копируется |
 | **Буфер обмена** | История до 60 записей, поиск, закрепление, вставка чистым текстом, правка текста через ИИ |
-| **Чат с ИИ** | Вопросы Claude прямо из острова, нужен свой ключ |
+| **Чат с ИИ** | Groq, OpenRouter, Claude, ChatGPT или DeepSeek на выбор. ChatGPT умеет работать по подписке Plus или Pro, остальным нужен свой ключ |
 | **Заметки** | Несколько страниц, сохраняются сами |
 | **Погода** | Сейчас, по часам и на неделю |
-| **Система** | Процессор, видеокарта NVIDIA, память, температура, самые тяжёлые программы |
+| **Система** | Процессор, видеокарта, память, температура, самые тяжёлые программы |
 | **VPN** | Бесплатный Cloudflare WARP в одно нажатие или другая страна через VPN Gate |
 | **Claude Code** | Запросы разрешений всплывают на острове с кнопками |
 
@@ -79,15 +79,30 @@
 
 Если сервер пропал, остров ищет другой в той же стране. Пока он ищет, интернет идёт напрямую. При выходе из острова подключение к VPN Gate закрывается.
 
-### Ключи DeepL и Claude
+### Выбор ИИ
 
-Программа работает и без них: тогда переводит MyMemory, а чат и правка текста выключены.
+Кнопки сверху на вкладке «Чат с ИИ». Подключить можно всех сразу и переключаться, входы и ключи запоминаются.
+
+| ИИ | Сколько стоит | Что нужно |
+|---|---|---|
+| Groq | Бесплатно, около 100 вопросов в день | Ключ, карта не нужна |
+| OpenRouter | Бесплатно, 50 вопросов в день. Бесплатные модели могут учиться на вопросах | Ключ, карта не нужна |
+| ChatGPT | По подписке Plus или Pro расходуется её лимит | Кнопка «Продолжить с ChatGPT» |
+| ChatGPT | По ключу оплата с баланса OpenAI | Ключ |
+| Claude | Оплата с баланса Anthropic, подписка не подходит | Ключ |
+| DeepSeek | Оплата с баланса DeepSeek | Ключ |
+
+Бесплатные лимиты задают сами сервисы и могут их поменять. Некоторые сервисы работают не во всех странах. При смене ИИ новый видит начало разговора.
+
+### Ключи
+
+Программа работает и без ключей: тогда переводит MyMemory, а чат и правка текста выключены.
 
 1. Нажми «Где взять ключ» на вкладке «Перевод» или «Чат с ИИ».
 2. На открывшемся сайте войди в свой аккаунт, создай ключ и нажми «Копировать».
 3. Остров сам заметит ключ, проверит его и сохранит.
 
-У DeepL API есть бесплатный тариф. Claude API платный, оплата идёт по расходу напрямую Anthropic.
+У DeepL API есть бесплатный тариф.
 
 ### Клавиши
 
@@ -110,7 +125,7 @@
 ## Ограничения
 
 - Игровой сленг распознаётся лучше, чем раньше, но не идеально. Слова можно поправить руками и нажать «Перевести».
-- Видеокарта показывается только NVIDIA.
+- Температуру, вентилятор и потребление видеокарт AMD и Intel отдаёт их драйвер, поэтому у части карт этих цифр нет.
 - Повтор и запись в 60 и 120 кадров требуют захвата через видеокарту. Без него запись идёт до 30 кадров, а повтор недоступен.
 - WARP и VPN Gate могут не работать там, где их блокируют. Скорость VPN Gate зависит от сервера.
 - Если провайдер даёт IPv6, через VPN Gate он идёт мимо, и часть сайтов видит настоящую страну. Остров об этом предупредит.
@@ -147,8 +162,8 @@
 |---|---|
 | Город | Open-Meteo |
 | Название трека, если включены тексты песен | LRCLIB |
-| Текст для перевода | DeepL, а без его ключа Claude или MyMemory |
-| Вопросы в чат и текст для правки | Anthropic, по твоему ключу |
+| Текст для перевода | DeepL, а без его ключа выбранный ИИ или MyMemory |
+| Вопросы в чат и текст для правки | Только сервису, который ты выбрал |
 | Проверка обновлений | GitHub |
 | Список серверов и проверка, что VPN работает | VPN Gate и Cloudflare |
 
@@ -198,10 +213,10 @@ makensis /INPUTCHARSET UTF8 installer\island.nsi
 | **Instant replay** («Повтор») | Keeps the last 30 seconds, 1, 3 or 5 minutes ready and saves them with a hotkey |
 | **Translation** («Перевод») | Speak, and the program recognises your speech on your own PC and translates it into one of 12 languages. The result is copied automatically |
 | **Clipboard** («Буфер») | History of up to 60 items, search, pinning, plain text, AI text editing |
-| **AI chat** («Чат с ИИ») | Ask Claude right from the island, your own key is required |
+| **AI chat** («Чат с ИИ») | Groq, OpenRouter, Claude, ChatGPT or DeepSeek, your choice. ChatGPT can use a Plus or Pro plan, the others need your own key |
 | **Notes** («Заметки») | Several pages, saved automatically |
 | **Weather** («Погода») | Now, hourly and for the week |
-| **System** («Система») | CPU, NVIDIA GPU, memory, temperature, heaviest apps |
+| **System** («Система») | CPU, GPU, memory, temperature, heaviest apps |
 | **VPN** | Free Cloudflare WARP in one click, or another country through VPN Gate |
 | **Claude Code** | Permission requests pop up on the island with buttons |
 
@@ -253,15 +268,30 @@ Russian speech is recognised by a separate model, GigaAM, which is more accurate
 
 If a server disappears, the island looks for another one in the same country. While it is looking, your traffic goes directly. When you quit the island, the VPN Gate connection is closed.
 
-### DeepL and Claude keys
+### Choosing the AI
 
-The program works without them: MyMemory does the translation, while chat and text editing stay off.
+Use the buttons at the top of the AI chat tab. You can connect all of them and switch at any time, sign-ins and keys are remembered.
+
+| AI | Price | What you need |
+|---|---|---|
+| Groq | Free, about 100 questions a day | A key, no card |
+| OpenRouter | Free, 50 questions a day. Free models may train on your questions | A key, no card |
+| ChatGPT | With Plus or Pro, it uses your plan limit | The «Продолжить с ChatGPT» (Continue with ChatGPT) button |
+| ChatGPT | With a key, paid from your OpenAI balance | A key |
+| Claude | Paid from your Anthropic balance, a subscription does not work here | A key |
+| DeepSeek | Paid from your DeepSeek balance | A key |
+
+Free limits are set by the services and may change. Some services are not available in every country. When you switch, the new AI sees the conversation so far.
+
+### Keys
+
+The program works without keys: MyMemory does the translation, while chat and text editing stay off.
 
 1. Click «Где взять ключ» (get a key) on the Translation or AI chat tab.
 2. On the site that opens, sign in to your account, create a key and click Copy.
 3. The island notices the key, checks it and saves it.
 
-DeepL API has a free plan. Claude API is paid, and Anthropic bills you directly for usage.
+DeepL API has a free plan.
 
 ### Hotkeys
 
@@ -284,7 +314,7 @@ The island finds new versions by itself, and you can update in Settings. Remove 
 ## Limitations
 
 - Gaming slang is recognised better than before but not perfectly. You can fix the text by hand and click «Перевести» (translate).
-- Only NVIDIA graphics cards are shown.
+- Temperature, fan and power of AMD and Intel cards come from their drivers, so some cards do not report them.
 - Replay and recording at 60 and 120 fps need screen capture through the graphics card. Without it, recording runs at up to 30 fps and replay is unavailable.
 - WARP and VPN Gate may not work where they are blocked. VPN Gate speed depends on the server.
 - If your provider uses IPv6, it bypasses VPN Gate and some sites see your real country. The island warns you about this.
@@ -321,8 +351,8 @@ Download the program **only** from [Releases](../../releases/latest).
 |---|---|
 | Your city | Open-Meteo |
 | Track title, if lyrics are on | LRCLIB |
-| Text to translate | DeepL, or Claude or MyMemory if there is no DeepL key |
-| Chat questions and text to edit | Anthropic, with your key |
+| Text to translate | DeepL, or the chosen AI or MyMemory if there is no DeepL key |
+| Chat questions and text to edit | Only the service you chose |
 | Update checks | GitHub |
 | Server list and the check that VPN works | VPN Gate and Cloudflare |
 

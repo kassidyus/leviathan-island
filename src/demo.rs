@@ -15,7 +15,7 @@ pub fn model() -> Model {
     m.media = Some(Media { title: "Северный ветер".into(), artist: "Маяк 47".into(), app: "Spotify".into(), playing: true, pos: 74.0, at: 1000.0, dur: 213.0, cover: Some(Arc::new(pm.clone())) });
     m.lyrics = ["Строка раз", "Вторая строка этой песни", "Третья строка чуть длиннее остальных строк", "Сейчас поют вот эту", "Дальше будет ещё одна", "", "Припев из двух слов", "И снова куплет", "Почти конец", "Совсем конец"].iter().enumerate().map(|(i, s)| (50.0 + i as f64 * 7.0, s.to_string())).collect();
     m.sound = Sound { vol: 0.42, mute: false, dev: "Sound BlasterX G6".into(), devs: vec![("a".into(), "Sound BlasterX G6".into()), ("b".into(), "Динамики монитора".into())], apps: vec![AppVol { pid: 1, name: "Spotify".into(), vol: 0.6, mute: false }, AppVol { pid: 2, name: "Discord".into(), vol: 0.9, mute: false }, AppVol { pid: 3, name: "game".into(), vol: 0.75, mute: false }, AppVol { pid: 4, name: "chrome".into(), vol: 0.3, mute: true }] };
-    m.sys = Sys { cpu_name: "12th Gen Intel Core i5-12400F".into(), cpu: 37.0, cores: vec![44., 21., 62., 18., 91., 30., 25., 40., 12., 33., 28., 41.], temp: Some(61.0), hist: (0..60).map(|i| 34.0 + 14.0 * (i as f32 * 0.4).sin() + 9.0 * (i as f32 * 1.7).sin()).collect(), ghist: (0..60).map(|i| 58.0 + 20.0 * (i as f32 * 0.21).sin() + 5.0 * (i as f32 * 2.1).sin()).collect(), gpu: Some(Gpu { name: "NVIDIA GeForce RTX 5060".into(), load: 64.0, temp: 73.0, used: 5.1, total: 8.0, watt: 118.0, fan: Some(46.0) }), ram: (17.4, 32.0), procs: [("game", 24., 6200.), ("obs64", 5., 640.), ("chrome", 4., 1890.), ("Discord", 2., 410.), ("Spotify", 1., 290.), ("LEVIATHAN Island", 0., 31.)].iter().map(|p| (p.0.into(), p.1, p.2)).collect(), up: 200000 };
+    m.sys = Sys { cpu_name: "12th Gen Intel Core i5-12400F".into(), cpu: 37.0, cores: vec![44., 21., 62., 18., 91., 30., 25., 40., 12., 33., 28., 41.], temp: Some(61.0), hist: (0..60).map(|i| 34.0 + 14.0 * (i as f32 * 0.4).sin() + 9.0 * (i as f32 * 1.7).sin()).collect(), ghist: (0..60).map(|i| 58.0 + 20.0 * (i as f32 * 0.21).sin() + 5.0 * (i as f32 * 2.1).sin()).collect(), gpu: Some(Gpu { name: "NVIDIA GeForce RTX 5060".into(), load: 64.0, temp: Some(73.0), used: 5.1, total: 8.0, power: Some("118 Вт".into()), fan: Some("46%".into()) }), ram: (17.4, 32.0), procs: [("game", 24., 6200.), ("obs64", 5., 640.), ("chrome", 4., 1890.), ("Discord", 2., 410.), ("Spotify", 1., 290.), ("LEVIATHAN Island", 0., 31.)].iter().map(|p| (p.0.into(), p.1, p.2)).collect(), up: 200000 };
     let codes = [3, 61, 61, 3, 2, 0, 0, 45, 71, 73, 3, 2];
     m.weather = Some(Weather { t: -4.0, feels: -9.0, hum: 86.0, press: 1004.0, wind: 4.3, dir: 225.0, code: 3, day: false, rise: "08:02".into(), set: "15:47".into(), sunpos: 0.3, uv: 0.6, rain: 0.4, hours: (0..12).map(|i| Hour { h: if i == 0 { "Сейчас".into() } else { format!("{:02}", (21 + i) % 24) }, code: codes[i], day: i > 9, t: [-4., -5., -6., -6., -7., -8., -8., -7., -6., -5., -3., -2.][i], rain: [0, 35, 40, 20, 0, 0, 0, 0, 55, 60, 10, 0][i] }).collect(), days: (0..7).map(|i| Day { name: ["Сегодня", "ср", "чт", "пт", "сб", "вс", "пн"][i].into(), code: codes[i * 2 % 12], min: -8.0 + i as f64, max: -2.0 + i as f64, rain: 10 * i as i64 }).collect() });
     for (i, t) in ["cargo build --release", "https://github.com", "Созвон в 21:00, не забыть", "#FF8A3D", "Название следующего видео придумать"].iter().enumerate() {
@@ -24,7 +24,7 @@ pub fn model() -> Model {
     m.clips.insert(2, Clip { text: "Картинка 1920×1080".into(), img: Some(Arc::new(pm)), dib: None, at: 700.0 });
     m.cfg.pins.push("#FF8A3D".into());
     m.cfg.notes = vec!["Идеи для роликов\nОбзор настроек звука\nТоп 5 ошибок новичка\n\nПроверить звук перед стримом".into(), "Список покупок".into(), String::new()];
-    m.has_key = true;
+    m.has_ai = [true, false, true, false, false];
     m.cfg.replay = 180;
     m.model = true;
     m.has_deepl = true;
@@ -143,13 +143,28 @@ pub fn run(dir: &str) {
     m.asks.clear();
     m.media = None;
     m.weather = None;
-    m.has_key = false;
+    m.has_ai = [false; 5];
     m.model = false;
     m.has_deepl = false;
     m.trans.clear();
     m.rec = None;
     u.open = true;
-    m.key_msg = ["Жду: нажми «Копировать» возле ключа".into(), "Ключ не подошёл, скопируй его заново".into()];
+    m.key_msg = std::array::from_fn(|i| if i < DL { "Жду: нажми «Копировать» возле ключа".into() } else { "Ключ не подошёл, скопируй его заново".into() });
+    u.tab = 5;
+    for a in &AIS {
+        m.cfg.ai = a.id.into();
+        shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/ai_{}.png", a.id));
+    }
+    m.cfg.ai = "openai".into();
+    m.key_msg[AI_GPT].clear();
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/gpt1.png"));
+    m.gpt = Some("ka…@mail.com".into());
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/gpt2.png"));
+    m.cfg.gpt_seen = true;
+    m.ai_err = "Кончился лимит подписки ChatGPT, проверь его кнопкой «Лимиты»".into();
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/gpt3.png"));
+    m.ai_err.clear();
+    m.gpt = None;
     for i in [0, 4, 5] {
         u.tab = i;
         shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/none{i}.png"));

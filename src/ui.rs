@@ -20,6 +20,8 @@ pub struct Edit {
     pub cur: usize,
     pub all: bool,
 }
+/// Где человек видит расход подписки ChatGPT.
+const USAGE: &str = "https://chatgpt.com/settings/usage";
 impl Edit {
     pub fn set(&mut self, s: &str) {
         self.s = s.into();
@@ -738,7 +740,7 @@ impl Cx<'_, '_> {
         let mut x = q.x;
         let mut items = vec![("CPU", format!("{}%", s.cpu.round()), s.temp)];
         if let Some(g) = &s.gpu {
-            items.push(("GPU", format!("{}%", g.load.round()), Some(g.temp)));
+            items.push(("GPU", format!("{}%", g.load.round()), g.temp));
         }
         items.push(("ОЗУ", format!("{:.0}%", s.ram.0 / s.ram.1.max(0.1) * 100.0), None));
         for (a, b, t) in items {
@@ -1164,7 +1166,7 @@ impl Cx<'_, '_> {
                 self.c.text(b.x, b.y + 48.0 + i as f32 * 23.0, F::Text, 17.0, FOG, &l.1);
             }
             let fy = b.b() - 86.0;
-            let km = self.c.fit(F::Bold, 16.0, &self.m.key_msg[1].clone(), b.w);
+            let km = self.c.fit(F::Bold, 16.0, &self.m.key_msg[DL].clone(), b.w);
             self.c.text(b.x, fy - 12.0, F::Bold, 16.0, BONE, &km);
             let go = self.field("deepl", r(b.x, fy, b.w, 38.0), "Ключ DeepL", true);
             let hw = (b.w - 8.0) / 2.0;
@@ -1172,7 +1174,7 @@ impl Cx<'_, '_> {
             if (go || save) && !self.u.ed("deepl").s.trim().is_empty() {
                 let k = self.u.ed("deepl").s.trim().to_string();
                 self.u.ed("deepl").set("");
-                self.act(Act::DeepL(k));
+                self.act(Act::Key(DL, k));
             }
             if self.btn(r(b.x + hw + 8.0, fy + 48.0, hw, 38.0), "", "Где взять ключ", false) {
                 self.act(Act::Url("https://www.deepl.com/pro-api#api-pricing".into()));
@@ -1263,30 +1265,85 @@ impl Cx<'_, '_> {
         }
     }
 
+    /// Кто отвечает в чате, его ключ и сам разговор.
     fn ai(&mut self, q: R) {
-        if !self.m.has_key {
-            self.head(q.x, q.y + 25.0, "Подключи свой ключ Claude");
-            for (i, s) in ["Чат и кнопки «Исправить», «Короче», «Перевести» работают через Claude API.", "Ключ у каждого свой, Anthropic берёт за него плату по расходу.", "Он хранится на этом компьютере в зашифрованном виде и уходит только в Anthropic."].iter().enumerate() {
+        // кто отвечает: выбранный светлый, у остальных точка, если ключ уже есть
+        let cur = self.m.cfg.ai_i();
+        let cw = (q.w - 6.0 * (AIS.len() - 1) as f32) / AIS.len() as f32;
+        for (i, a) in AIS.iter().enumerate() {
+            let k = r(q.x + i as f32 * (cw + 6.0), q.y, cw, 34.0);
+            if self.btn(k, "", a.name, i == cur) && i != cur && !self.m.ai_wait {
+                self.m.cfg.ai = a.id.into();
+                self.m.ai_err.clear();
+                self.u.ed("key").set("");
+                self.act(Act::Save);
+            }
+            if i != cur && self.m.ai_on(i) {
+                self.c.cut(r(k.right() - 15.0, k.y + 14.0, 6.0, 6.0), 2.0, FOG, 1.0);
+            }
+        }
+        let q = r(q.x, q.y + 46.0, q.w, q.h - 46.0);
+        let ai = &AIS[cur];
+        let plan = cur == AI_GPT && self.m.gpt.is_some();
+        if plan && !self.m.cfg.gpt_seen {
+            self.head(q.x, q.y + 25.0, "Ты пользуешься своей подпиской ChatGPT");
+            for (i, s) in ["Вопросы из острова тратят лимит твоей подписки, отдельной платы нет.", "Расход и недельный потолок для острова смотри в настройках ChatGPT."].iter().enumerate() {
                 self.c.text(q.x, q.y + 58.0 + i as f32 * 24.0, F::Text, 17.0, FOG, s);
             }
-            let go = self.field("key", r(q.x, q.y + 128.0, 420.0, 38.0), "Вставь ключ: sk-ant-…", true);
-            if (self.btn(r(q.x + 430.0, q.y + 128.0, 120.0, 38.0), "", "Сохранить", true) || go) && !self.u.ed("key").s.trim().is_empty() {
+            if self.btn(r(q.x, q.y + 104.0, 130.0, 38.0), "", "Понятно", true) {
+                self.m.cfg.gpt_seen = true;
+                self.act(Act::Save);
+            }
+            if self.btn(r(q.x + 140.0, q.y + 104.0, 210.0, 38.0), "", "Настройки ChatGPT", false) {
+                self.act(Act::Url(USAGE.into()));
+            }
+            return;
+        }
+        if !self.m.ai_on(cur) {
+            let x = self.head(q.x, q.y + 25.0, &format!("Подключи {}", ai.name));
+            self.c.text(q.x + x + 12.0, q.y + 25.0, F::Bold, 17.0, FOG, ai.tag);
+            for (i, s) in ai.about.iter().enumerate() {
+                self.c.text(q.x, q.y + 56.0 + i as f32 * 24.0, F::Text, 17.0, FOG, s);
+            }
+            let mut q = q;
+            let mut km = self.m.key_msg[cur].clone();
+            if cur == AI_GPT {
+                let wait = self.m.gpt_wait;
+                if self.btn(r(q.x, q.y + 120.0, 230.0, 38.0), "", if wait { "Отменить вход" } else { "Продолжить с ChatGPT" }, !wait) {
+                    self.act(if wait { Act::GptStop } else { Act::GptIn });
+                }
+                let s = if km.is_empty() { "Вход на сайте OpenAI, пароль остров не видит".to_string() } else { std::mem::take(&mut km) };
+                let s = self.c.fit(F::Bold, 16.0, &s, q.w - 246.0);
+                self.c.text(q.x + 244.0, q.y + 145.0, F::Bold, 16.0, BONE, &s);
+                q.y += 54.0;
+                q.h -= 54.0;
+            }
+            let go = self.field("key", r(q.x, q.y + 120.0, 420.0, 38.0), &format!("Вставь ключ: {}", ai.hint), true);
+            if (self.btn(r(q.x + 430.0, q.y + 120.0, 120.0, 38.0), "", "Сохранить", cur != AI_GPT) || go) && !self.u.ed("key").s.trim().is_empty() {
                 let k = self.u.ed("key").s.trim().to_string();
                 self.u.ed("key").set("");
-                self.act(Act::Key(k));
+                self.act(Act::Key(cur, k));
             }
-            if self.btn(r(q.x, q.y + 178.0, 190.0, 36.0), "", "Где взять ключ", false) {
-                self.act(Act::Url("https://platform.claude.com/settings/keys".into()));
+            if self.btn(r(q.x, q.y + 168.0, 190.0, 36.0), "", "Где взять ключ", false) {
+                self.act(Act::Url(ai.site.into()));
             }
-            let km = self.c.fit(F::Bold, 16.0, &self.m.key_msg[0].clone(), q.w - 210.0);
-            self.c.text(q.x + 204.0, q.y + 202.0, F::Bold, 16.0, BONE, &km);
+            let km = self.c.fit(F::Bold, 16.0, &km, q.w - 210.0);
+            self.c.text(q.x + 204.0, q.y + 192.0, F::Bold, 16.0, BONE, &km);
+            for (i, s) in ["Скопируешь ключ на сайте, и остров подхватит его сам.", "Хранится на этом компьютере в зашифрованном виде."].iter().enumerate() {
+                self.c.text(q.x, q.y + 232.0 + i as f32 * 22.0, F::Text, 16.0, DIM, s);
+            }
             self.c.beast(q.right() - 250.0, q.b() - 220.0, 250.0, 20, 0.0);
             return;
         }
-        let l = r(q.x, q.y, q.w, q.h - 50.0);
+        let err = self.m.ai_err.clone();
+        let l = r(q.x, q.y, q.w, q.h - if err.is_empty() { 50.0 } else { 80.0 });
+        if !err.is_empty() {
+            let s = self.c.fit(F::Bold, 16.0, &err, q.w);
+            self.c.text(q.x, q.b() - 52.0, F::Bold, 16.0, RED, &s);
+        }
         let msgs = self.m.ai.clone();
         if msgs.is_empty() && !self.m.ai_wait {
-            self.empty(l, "Спроси что угодно", "Разговор живёт до закрытия программы");
+            self.empty(l, "Спроси что угодно", &format!("Отвечает {}. Разговор живёт до закрытия программы", ai.name));
         } else {
             let mut v = vec![];
             let mut h = 0.0;
@@ -1324,17 +1381,26 @@ impl Cx<'_, '_> {
             }
             self.c.clip(None);
         }
+        if let Some(t) = self.m.ai_back.take() {
+            if self.u.ed("ask").s.is_empty() { self.u.ed("ask").set(&t) }
+        }
         let y = q.b() - 40.0;
-        let go = self.field("ask", r(q.x, y, q.w - 104.0, 40.0), "Напиши вопрос", false);
-        let snd = self.btn(r(q.right() - 96.0, y, 48.0, 40.0), "send", "", true);
+        let lim = if plan { 90.0 } else { 0.0 };
+        let go = self.field("ask", r(q.x, y, q.w - 104.0 - lim, 40.0), "Напиши вопрос", false);
+        if plan && self.btn(r(q.right() - 130.0, y, 82.0, 40.0), "", "Лимиты", false) {
+            self.act(Act::Url(USAGE.into()));
+        }
+        let snd = self.btn(r(q.right() - 96.0 - lim, y, 48.0, 40.0), "send", "", true);
         if self.btn(r(q.right() - 40.0, y, 40.0, 40.0), "trash", "", false) {
             self.m.ai.clear();
+            self.m.ai_err.clear();
         }
         let t = self.u.ed("ask").s.trim().to_string();
         if (go || snd) && !t.is_empty() && !self.m.ai_wait {
             self.u.ed("ask").set("");
             self.m.ai.push((true, t));
             self.m.ai_wait = true;
+            self.m.ai_err.clear();
             self.act(Act::Ai);
         }
     }
@@ -1446,7 +1512,7 @@ impl Cx<'_, '_> {
             let (t, name, load, temp, hist) = if i == 0 {
                 ("Процессор", s.cpu_name.clone(), Some(s.cpu), s.temp, &s.hist)
             } else {
-                ("Видеокарта", s.gpu.as_ref().map_or("Датчики доступны для NVIDIA".into(), |g| g.name.clone()), s.gpu.as_ref().map(|g| g.load), s.gpu.as_ref().map(|g| g.temp), &s.ghist)
+                ("Видеокарта", s.gpu.as_ref().map_or("Показаний нет".into(), |g| g.name.clone()), s.gpu.as_ref().map(|g| g.load), s.gpu.as_ref().and_then(|g| g.temp), &s.ghist)
             };
             self.head(x, k.y + 33.0, t);
             let n = self.c.fit(F::Text, 15.0, &name, w - 36.0);
@@ -1477,7 +1543,7 @@ impl Cx<'_, '_> {
                 }
             } else if let Some(g) = &s.gpu {
                 let col = (w - 36.0) / 3.0;
-                for (j, (a, b)) in [(format!("{:.1} / {:.0} ГБ", g.used, g.total), "Память"), (format!("{:.0} Вт", g.watt), "Потребление"), (g.fan.map_or("нет данных".into(), |f| format!("{f:.0}%")), "Вентилятор")].iter().enumerate() {
+                for (j, (a, b)) in [(format!("{:.1} / {:.0} ГБ", g.used, g.total), "Память"), (g.power.clone().unwrap_or("нет данных".into()), "Потребление"), (g.fan.clone().unwrap_or("нет данных".into()), "Вентилятор")].iter().enumerate() {
                     self.c.text(x + j as f32 * col, k.y + 218.0, F::Bold, 18.0, BONE, a);
                     self.c.text(x + j as f32 * col, k.y + 238.0, F::Text, 15.0, FOG, b);
                 }
@@ -1619,6 +1685,8 @@ impl Cx<'_, '_> {
         }
         let l = r(q.x, q.y + 40.0, q.w, q.h - 90.0);
         let cfg = self.m.cfg.clone();
+        let ai = cfg.ai_i();
+        let plan = ai == AI_GPT && self.m.gpt.is_some();
         let size = rec_size(self.m.screen.0, self.m.screen.1, cfg.res);
         let upd = match &self.m.upd {
             Upd::Checking => "Проверяю".to_string(),
@@ -1642,7 +1710,7 @@ impl Cx<'_, '_> {
             ("Разрешения Claude Code", "Запросы команд всплывут на острове с кнопками".into(), Ok(self.m.claude)),
             ("Размер", format!("Сейчас {}%", (cfg.scale * 100.0).round()), Err("size")),
             ("Монитор", format!("Остров на мониторе {} из {}", cfg.monitor.min(self.m.monitors.max(1) - 1) + 1, self.m.monitors.max(1)), Err("Сменить")),
-            ("Ключ Claude", if self.m.has_key { "Сохранён в зашифрованном виде".into() } else { "Не задан, чат и правка текста выключены".into() }, Err(if self.m.has_key { "Удалить" } else { "Добавить" })),
+            ("ИИ для чата", if plan { format!("ChatGPT по подписке, {}", self.m.gpt.as_deref().unwrap_or("")) } else { format!("{}, {}", AIS[ai].name, if self.m.has_ai[ai] { "ключ сохранён в зашифрованном виде" } else { "ключа нет, чат и правка текста выключены" }) }, Err(if plan { "Выйти" } else if self.m.has_ai[ai] { "Удалить ключ" } else { "Настроить" })),
             ("Ключ DeepL", if self.m.has_deepl { "Сохранён в зашифрованном виде, переводит DeepL".into() } else { "Не задан, переводит MyMemory".into() }, Err(if self.m.has_deepl { "Удалить" } else { "Добавить" })),
             ("Обновления", upd, Err(if matches!(self.m.upd, Upd::Ready(_)) { "Обновить" } else { "Проверить" })),
             ("Микрофон в записи экрана", "Звук компьютера пишется всегда, твой голос добавится к нему".into(), Ok(cfg.mic)),
@@ -1673,7 +1741,7 @@ impl Cx<'_, '_> {
             }
             self.c.text(k.x, k.y + 26.0, F::Bold, 19.0, BONE, t);
             let key = (21..28).contains(&i);
-            let bw = if key || i == 28 { 180.0 } else { 116.0 };
+            let bw = if key || i == 28 { 180.0 } else if i == 10 { 140.0 } else { 116.0 };
             let bad = key && (wait == Some(i - 21) && !self.u.bind_msg.is_empty() || self.m.key_bad[i - 21] && wait.is_none());
             let dt = self.c.fit(F::Text, 16.0, d, k.w - bw - 24.0);
             self.c.text(k.x, k.y + 46.0, F::Text, 16.0, if bad { RED } else { FOG }, &dt);
@@ -1710,9 +1778,10 @@ impl Cx<'_, '_> {
                 6 => Act::Sensor,
                 7 => Act::Claude,
                 9 => { g.monitor = (g.monitor + 1) % self.m.monitors.max(1); Act::Moved }
-                10 if self.m.has_key => Act::Key(String::new()),
+                10 if plan => Act::GptOut,
+                10 if self.m.has_ai[ai] => Act::Key(ai, String::new()),
                 10 => { self.u.tab = 5; Act::Save }
-                11 if self.m.has_deepl => Act::DeepL(String::new()),
+                11 if self.m.has_deepl => Act::Key(DL, String::new()),
                 11 => { self.m.trans.clear(); self.u.tab = 4; Act::Save }
                 12 => Act::Upd,
                 13 => { g.mic = !g.mic; Act::Save }

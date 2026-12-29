@@ -22,7 +22,10 @@ pub struct Cfg {
     pub city: String,
     pub lat: f64,
     pub lon: f64,
-    pub key: String,
+    pub key: String, // ключ Claude, остальные в ai_keys
+    pub ai: String, // чем отвечает чат, пусто — ещё не выбирали
+    pub gpt_seen: bool, // объяснение про лимит подписки уже показывали
+    pub ai_keys: std::collections::BTreeMap<String, String>,
     pub notes: Vec<String>,
     pub pins: Vec<String>,
     pub lang: String,
@@ -44,7 +47,7 @@ pub struct Cfg {
 }
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, tiles: tiles0(), hide: vec![], vpn: String::new(), keys: KEYS0 }
+        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), ai: String::new(), gpt_seen: false, ai_keys: Default::default(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, tiles: tiles0(), hide: vec![], vpn: String::new(), keys: KEYS0 }
     }
 }
 
@@ -96,11 +99,73 @@ pub fn combo(c: u32) -> String {
     };
     s + &k
 }
-/// Похоже ли скопированное на ключ: 0 Claude, 1 DeepL.
+/// Кто может отвечать в чате. Порядок общий для ключей, вкладки и запросов.
+pub struct Ai {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub tag: &'static str,
+    pub site: &'static str, // где берут ключ
+    pub hint: &'static str,
+    pub about: [&'static str; 3],
+}
+pub const AIS: [Ai; 5] = [
+    Ai { id: "groq", name: "Groq", tag: "бесплатно", site: "https://console.groq.com/keys", hint: "gsk_…", about: ["Бесплатно и быстро. Нужна только регистрация, карта не нужна.", "Лимит около 100 вопросов в день, до 10 в минуту.", "Отвечает открытая модель GPT-OSS 120B."] },
+    Ai { id: "openrouter", name: "OpenRouter", tag: "бесплатно", site: "https://openrouter.ai/settings/keys", hint: "sk-or-v1-…", about: ["Бесплатно, без карты. Модель на каждый вопрос подбирается сама.", "Лимит 50 вопросов в день, до 20 в минуту. Качество ответов бывает разным.", "Бесплатные модели могут учиться на вопросах, личное туда не пиши."] },
+    Ai { id: "claude", name: "Claude", tag: "платно", site: "https://platform.claude.com/settings/keys", hint: "sk-ant-…", about: ["Отвечает Claude Haiku от Anthropic.", "Оплата по расходу напрямую Anthropic, нужен баланс.", "Подписка на сам Claude сюда не подходит, у API отдельный счёт."] },
+    Ai { id: "openai", name: "ChatGPT", tag: "подписка или ключ", site: "https://platform.openai.com/api-keys", hint: "sk-…", about: ["По подписке расходуется её лимит, отдельно платить не нужно.", "По ключу отвечает GPT-6 Luna, оплата идёт с баланса OpenAI.", "Есть Plus или Pro? Входи по подписке, ключ не нужен."] },
+    Ai { id: "deepseek", name: "DeepSeek", tag: "платно", site: "https://platform.deepseek.com/api_keys", hint: "sk-…", about: ["Отвечает DeepSeek Flash.", "Оплата по расходу напрямую DeepSeek, нужен баланс.", "Сервис китайский, вопросы уходят на его серверы."] },
+];
+/// ChatGPT среди них: у него кроме ключа есть вход по подписке.
+pub const AI_GPT: usize = 3;
+/// Место ключа DeepL после ключей ИИ.
+pub const DL: usize = AIS.len();
+impl Cfg {
+    /// Кто выбран. У тех, кто пользовался островом раньше, остаётся Claude.
+    pub fn ai_i(&self) -> usize {
+        let id = if self.ai.is_empty() && !self.key.is_empty() { "claude" } else { &self.ai };
+        AIS.iter().position(|a| a.id == id).unwrap_or(0)
+    }
+    pub fn ai_key(&self, i: usize) -> &str {
+        if AIS[i].id == "claude" { &self.key } else { self.ai_keys.get(AIS[i].id).map_or("", |s| s) }
+    }
+    pub fn ai_key_set(&mut self, i: usize, k: String) {
+        if AIS[i].id == "claude" {
+            self.key = k;
+        } else if k.is_empty() {
+            self.ai_keys.remove(AIS[i].id);
+        } else {
+            self.ai_keys.insert(AIS[i].id.into(), k);
+        }
+    }
+}
+/// Хвост разговора, который влезает в лимит сервиса. Начинается всегда с вопроса человека.
+pub fn tail(h: &[(bool, String)], max: usize) -> Vec<(bool, String)> {
+    let (mut n, mut from) = (0, h.len());
+    for (i, x) in h.iter().enumerate().rev() {
+        n += x.1.chars().count();
+        if n > max && from < h.len() {
+            break;
+        }
+        from = i;
+    }
+    while from + 1 < h.len() && !h[from].0 {
+        from += 1;
+    }
+    h[from..].to_vec()
+}
+/// Похоже ли скопированное на ключ: номер из AIS или DL.
 pub fn looks_key(which: usize, s: &str) -> bool {
     let s = s.trim();
-    if which == 0 {
-        return s.starts_with("sk-ant-") && !s.starts_with("sk-ant-admin") && (40..300).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if which < DL {
+        let p = |x: &str| s.starts_with(x);
+        let start = match AIS[which].id {
+            "groq" => p("gsk_"),
+            "openrouter" => p("sk-or-"),
+            "claude" => p("sk-ant-") && !p("sk-ant-admin"),
+            "deepseek" => p("sk-") && s.len() < 60 && s[3..].bytes().all(|b| b.is_ascii_alphanumeric()),
+            _ => p("sk-") && !["sk-ant-", "sk-or-", "sk-admin-"].iter().any(|x| p(x)),
+        };
+        return start && (if AIS[which].id == "deepseek" { 30 } else { 40 }..300).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     }
     let u = s.strip_suffix(":fx").unwrap_or(s);
     u.len() == 36 && u.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
@@ -151,11 +216,11 @@ pub struct Sound {
 pub struct Gpu {
     pub name: String,
     pub load: f32,
-    pub temp: f32,
+    pub temp: Option<f32>,
     pub used: f64,
     pub total: f64,
-    pub watt: f32,
-    pub fan: Option<f32>,
+    pub power: Option<String>,
+    pub fan: Option<String>,
 }
 #[derive(Clone, Default)]
 pub struct Sys {
@@ -387,9 +452,14 @@ pub struct Model {
     pub vpn: Option<String>,
     pub ai: Vec<(bool, String)>, // true — человек
     pub ai_wait: bool,
-    pub has_key: bool,
+    pub gpt: Option<String>, // почта вошедшего по подписке ChatGPT
+    pub gpt_wait: bool,
+    pub gpt_done: bool, // только что вошли, окну пора сохранить выбор
+    pub ai_err: String, // почему нет ответа
+    pub ai_back: Option<String>, // вопрос, на который не ответили: вернётся в поле ввода
+    pub has_ai: [bool; AIS.len()], // у кого из AIS есть ключ
     pub has_deepl: bool,
-    pub key_msg: [String; 2], // что с ключом: Claude, DeepL
+    pub key_msg: [String; DL + 1], // что с ключом: AIS, потом DeepL
     pub key_in: Option<(usize, String)>, // проверенный ключ, пора сохранить
     pub asks: Vec<Ask>,
     pub toast: Option<Toast>,
@@ -414,6 +484,9 @@ pub struct Model {
     pub monitors: usize,
 }
 impl Model {
+    pub fn ai_on(&self, i: usize) -> bool {
+        self.has_ai[i] || i == AI_GPT && self.gpt.is_some()
+    }
     pub fn toast(&mut self, icon: &'static str, text: impl Into<String>, good: Option<bool>) {
         self.toast = Some(Toast { icon, text: text.into(), till: self.now + 2.6, good });
     }
@@ -456,8 +529,10 @@ pub enum Act {
     Weather,
     Ai,
     AiText(&'static str, String),
-    Key(String),
-    DeepL(String),
+    GptIn,
+    GptStop,
+    GptOut,
+    Key(usize, String), // номер из AIS или DL; пустая строка удаляет
     Autostart,
     Sensor,
     Claude,
@@ -510,20 +585,68 @@ pub fn bitrate(size: (u32, u32), fps: u32, qual: u32) -> u32 {
     ((size.0 as u64 * size.1 as u64 * f * bpp / 100) as u32).clamp(3_000_000, 80_000_000)
 }
 
+/// Общая нагрузка видеокарты: у каждого блока складываем процессы и берём самый занятый блок, как диспетчер задач.
+/// Имя показания: pid_1_luid_0x0_0xAB_phys_0_eng_3_engtype_3D.
+pub fn gpu_load(v: &[(String, f64)], luid: &str) -> f32 {
+    let mut m = std::collections::HashMap::<&str, f64>::new();
+    for (n, x) in v {
+        if let Some(i) = n.find(luid) {
+            *m.entry(&n[i..]).or_default() += x;
+        }
+    }
+    m.into_values().fold(0.0, f64::max).clamp(0.0, 100.0) as f32
+}
+
 #[cfg(test)]
 mod t {
     use super::*;
     #[test]
     fn keys() {
         let c = format!("sk-ant-api03-{}", "aB3_-".repeat(18));
-        assert!(looks_key(0, &format!(" {c}\n")));
-        assert!(!looks_key(0, "sk-ant-api03-..."));
-        assert!(!looks_key(0, &c.replace("api03", "admin01")));
-        assert!(!looks_key(0, &format!("{c} и текст")));
-        assert!(looks_key(1, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0:fx"));
-        assert!(looks_key(1, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"));
-        assert!(!looks_key(1, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1fz"));
-        assert!(!looks_key(1, &c));
+        assert!(looks_key(2, &format!(" {c}\n")));
+        assert!(!looks_key(2, "sk-ant-api03-..."));
+        assert!(!looks_key(2, &c.replace("api03", "admin01")));
+        assert!(!looks_key(2, &format!("{c} и текст")));
+        assert!(looks_key(DL, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0:fx"));
+        assert!(looks_key(DL, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"));
+        assert!(!looks_key(DL, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1fz"));
+        assert!(!looks_key(DL, &c));
+        // каждый сервис узнаёт только свой ключ
+        let g = format!("gsk_{}", "aB3x".repeat(13));
+        let o = format!("sk-or-v1-{}", "0a1b".repeat(16));
+        let p = format!("sk-proj-{}", "aB3_-".repeat(20));
+        let d = format!("sk-{}", "0a1b2c3d".repeat(4));
+        for (n, k) in [&g, &o, &c, &p, &d].iter().enumerate() {
+            for i in 0..AIS.len() {
+                assert_eq!(looks_key(i, k), i == n, "{} {k}", AIS[i].id);
+            }
+        }
+        assert!(!looks_key(4, "sk-ключ"));
+    }
+    #[test]
+    fn gpu() {
+        let v: Vec<_> = [("pid_1_luid_0x0_0xAB_phys_0_eng_0_engtype_3D", 30.0), ("pid_22_luid_0x0_0xAB_phys_0_eng_0_engtype_3D", 15.0), ("pid_1_luid_0x0_0xAB_phys_0_eng_5_engtype_VideoEncode", 40.0), ("pid_1_luid_0x0_0xCD_phys_0_eng_0_engtype_3D", 99.0)].iter().map(|x| (x.0.to_string(), x.1)).collect();
+        assert_eq!(gpu_load(&v, "luid_0x0_0xAB_"), 45.0);
+        assert_eq!(gpu_load(&v, "luid_0x0_0xEE_"), 0.0);
+    }
+    #[test]
+    fn ais() {
+        let old: Cfg = serde_json::from_str(r#"{"key":"ab"}"#).unwrap();
+        assert_eq!(AIS[old.ai_i()].id, "claude");
+        assert_eq!(AIS[AI_GPT].id, "openai");
+        assert_eq!(old.ai_key(2), "ab");
+        let mut c = Cfg::default();
+        assert_eq!(c.ai_i(), 0);
+        c.ai_key_set(0, "x".into());
+        c.ai = "deepseek".into();
+        assert_eq!((c.ai_i(), c.ai_key(0), c.ai_key(4)), (4, "x", ""));
+        c.ai_key_set(0, String::new());
+        assert!(c.ai_keys.is_empty());
+        let h: Vec<_> = (0..9).map(|i| (i % 2 == 0, "а".repeat(10))).collect();
+        assert_eq!(tail(&h, 1000).len(), 9);
+        assert_eq!(tail(&h, 35).len(), 3);
+        assert_eq!(tail(&h, 45).len(), 3); // ответ без вопроса в начало не попадает
+        assert_eq!(tail(&h, 1).len(), 1);
     }
     #[test]
     fn mic() {

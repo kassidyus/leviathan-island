@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![allow(dead_code)]
+mod ai;
 mod demo;
 mod gfx;
 mod model;

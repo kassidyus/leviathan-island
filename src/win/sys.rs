@@ -5,7 +5,10 @@ use std::collections::HashMap;
 use windows::core::{s, PCSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Storage::FileSystem::*;
+use windows::Wdk::Graphics::Direct3D::*;
+use windows::Win32::Graphics::Dxgi::*;
 use windows::Win32::System::LibraryLoader::*;
+use windows::Win32::System::Performance::*;
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::IO::DeviceIoControl;
 
@@ -109,12 +112,115 @@ impl Nv {
                 f(self.d, 0, &mut t);
             }
             let g = 1073741824.0;
-            Gpu { name: self.name.clone(), load: ut[0] as f32, temp: t as f32, used: mem[2] as f64 / g, total: mem[0] as f64 / g, watt: u(s!("nvmlDeviceGetPowerUsage")).unwrap_or(0) as f32 / 1000.0, fan: u(s!("nvmlDeviceGetFanSpeed")).map(|f| f as f32) }
+            Gpu { name: self.name.clone(), load: ut[0] as f32, temp: (t > 0).then_some(t as f32), used: mem[2] as f64 / g, total: mem[0] as f64 / g, power: u(s!("nvmlDeviceGetPowerUsage")).map(|w| format!("{:.0} Вт", w as f32 / 1000.0)), fan: u(s!("nvmlDeviceGetFanSpeed")).map(|f| format!("{f}%")) }
         }
     }
 }
 
+// ---------- AMD, Intel и остальные: те же показания, что в диспетчере задач ----------
+struct Any {
+    q: PDH_HQUERY,
+    load: PDH_HCOUNTER,
+    ded: PDH_HCOUNTER,
+    shr: PDH_HCOUNTER,
+    luid: LUID,
+    key: String,
+    name: String,
+    total: u64,
+    own: bool, // память своя, а не занятая у системы
+}
+impl Any {
+    fn open() -> Option<Any> {
+        // в Wine счётчиков видеокарты нет
+        #[cfg(feature = "frames")]
+        if std::env::var_os("ISLAND_TEST").is_some() {
+            return None;
+        }
+        unsafe {
+            // из нескольких карт берём самую сильную, с наибольшей своей памятью
+            let f: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+            let d = (0..).map_while(|i| f.EnumAdapters1(i).ok()).filter_map(|a| a.GetDesc1().ok()).filter(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0).max_by_key(|d| d.DedicatedVideoMemory)?;
+            let own = d.DedicatedVideoMemory >= 2 << 30;
+            let mut q = PDH_HQUERY::default();
+            if PdhOpenQueryW(None, 0, &mut q) != 0 {
+                return None;
+            }
+            let add = |n| { let mut c = PDH_HCOUNTER::default(); PdhAddEnglishCounterW(q, n, 0, &mut c); c };
+            let a = Any {
+                q,
+                load: add(windows::core::w!("\\GPU Engine(*)\\Utilization Percentage")),
+                ded: add(windows::core::w!("\\GPU Adapter Memory(*)\\Dedicated Usage")),
+                shr: add(windows::core::w!("\\GPU Adapter Memory(*)\\Shared Usage")),
+                luid: d.AdapterLuid,
+                key: format!("luid_0x{:08X}_0x{:08X}_", d.AdapterLuid.HighPart, d.AdapterLuid.LowPart),
+                name: String::from_utf16_lossy(&d.Description).trim_end_matches('\0').replace("(R)", "").replace("(TM)", ""),
+                total: if own { d.DedicatedVideoMemory } else { d.DedicatedVideoMemory + d.SharedSystemMemory } as u64,
+                own,
+            };
+            PdhCollectQueryData(q);
+            Some(a)
+        }
+    }
+    fn vals(&self, c: PDH_HCOUNTER) -> Vec<(String, f64)> {
+        unsafe {
+            let (mut n, mut k) = (0u32, 0u32);
+            let fmt = PDH_FMT(PDH_FMT_DOUBLE.0 | 0x8000);
+            PdhGetFormattedCounterArrayW(c, fmt, &mut n, &mut k, None);
+            if n == 0 {
+                return vec![];
+            }
+            let mut b = vec![0u64; n as usize / 8 + 1];
+            if PdhGetFormattedCounterArrayW(c, fmt, &mut n, &mut k, Some(b.as_mut_ptr() as _)) != 0 {
+                return vec![];
+            }
+            std::slice::from_raw_parts(b.as_ptr() as *const PDH_FMT_COUNTERVALUE_ITEM_W, k as usize).iter().filter(|x| x.FmtValue.CStatus <= 1).map(|x| (x.szName.to_string().unwrap_or_default(), x.FmtValue.Anonymous.doubleValue)).collect()
+        }
+    }
+    fn read(&self) -> Gpu {
+        unsafe { PdhCollectQueryData(self.q); }
+        let mem = |c| self.vals(c).iter().filter(|x| format!("{}_", x.0).contains(&self.key)).map(|x| x.1).sum::<f64>();
+        let p = self.perf();
+        let g = 1073741824.0;
+        Gpu {
+            name: self.name.clone(),
+            load: gpu_load(&self.vals(self.load), &self.key),
+            temp: p.map(|p| p.Temperature as f32 / 10.0).filter(|t| (1.0..150.0).contains(t)),
+            used: (mem(self.ded) + if self.own { 0.0 } else { mem(self.shr) }) / g,
+            total: self.total as f64 / g,
+            power: p.filter(|p| p.Power > 0).map(|p| format!("{:.0}% нормы", p.Power as f32 / 10.0)),
+            fan: p.filter(|p| p.FanRPM > 0).map(|p| format!("{} об/мин", p.FanRPM)),
+        }
+    }
+    /// Температура, вентилятор и питание от драйвера. Есть не у всех карт.
+    fn perf(&self) -> Option<D3DKMT_ADAPTER_PERFDATA> {
+        unsafe {
+            let mut o = D3DKMT_OPENADAPTERFROMLUID { AdapterLuid: self.luid, ..Default::default() };
+            if D3DKMTOpenAdapterFromLuid(&mut o).is_err() {
+                return None;
+            }
+            let mut d = D3DKMT_ADAPTER_PERFDATA::default();
+            let mut q = D3DKMT_QUERYADAPTERINFO { hAdapter: o.hAdapter, Type: KMTQAITYPE_ADAPTERPERFDATA, pPrivateDriverData: &mut d as *mut _ as _, PrivateDriverDataSize: size_of::<D3DKMT_ADAPTER_PERFDATA>() as u32 };
+            let ok = D3DKMTQueryAdapterInfo(&mut q).is_ok();
+            let _ = D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER { hAdapter: o.hAdapter });
+            ok.then_some(d)
+        }
+    }
+}
+impl Drop for Any {
+    fn drop(&mut self) {
+        unsafe { PdhCloseQuery(self.q); }
+    }
+}
+#[cfg(feature = "frames")]
+pub fn gpu_test() {
+    let Some(a) = Any::open() else { return log("видеокарта: нет") };
+    std::thread::sleep(Duration::from_millis(1100));
+    let g = a.read();
+    log(&format!("видеокарта: {} {}, показаний {}, нагрузка {:.1}, память {:.2} из {:.2}, {:?} {:?} {:?}", g.name, a.key, a.vals(a.load).len(), g.load, g.used, g.total, g.temp, g.power, g.fan));
+}
+
 pub fn run(sh: Shared) {
+    let mut any = None;
     let mut nv = Nv::open();
     let cpu_name = reg_read("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString", true).unwrap_or_default().replace("(R)", "").replace("(TM)", "").replace(" CPU", "");
     let cpu_name = cpu_name.split(" @").next().unwrap_or("").trim().to_string();
@@ -171,8 +277,13 @@ pub fn run(sh: Shared) {
         if nv.is_none() && n % 60 == 59 {
             nv = Nv::open();
         }
+        if nv.is_some() {
+            any = None;
+        } else if any.is_none() && n % 20 == 0 {
+            any = Any::open();
+        }
         n = n.wrapping_add(1);
-        let gpu = nv.as_ref().map(|n| n.read());
+        let gpu = nv.as_ref().map(|n| n.read()).or(any.as_ref().map(|a| a.read()));
         let mut ms = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
         let up = unsafe {
             let _ = GlobalMemoryStatusEx(&mut ms);
