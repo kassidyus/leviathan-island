@@ -48,6 +48,15 @@ impl Default for Cfg {
     }
 }
 
+/// Плашки внизу настроек: значок, подпись, адрес.
+pub const LINKS: [(&str, &str, &str); 6] = [
+    ("send", "Telegram", "https://t.me/kassidytv"),
+    ("rec", "Twitch", "https://twitch.tv/kassidyTV"),
+    ("chat", "Discord", "https://discord.com/invite/X4NBcDF3Mr"),
+    ("music", "TikTok", "https://www.tiktok.com/@kassidyTV"),
+    ("tv", "YouTube", "https://www.youtube.com/@kassidyTTV"),
+    ("heart", "Поддержка", "https://dalink.to/kassidytv"),
+];
 /// Кнопки главной: код, он же значок, и название.
 pub const TILES: [(&str, &str); 12] = [("area", "Область"), ("screen", "Весь экран"), ("ocr", "Текст с экрана"), ("qr", "QR-код"), ("text", "Чистый текст"), ("rec", "Запись экрана"), ("replay", "Повтор"), ("down", "Сохр. повтор"), ("folder", "Папка снимков"), ("shield", "VPN"), ("pipette", "Пипетка"), ("gif", "GIF области")];
 /// Сразу видно всё, кроме редкого: пипетки и GIF.

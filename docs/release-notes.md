@@ -1,11 +1,7 @@
 **Что нового**
 
-- Главную можно настроить под себя: «Настроить кнопки» убирает лишнее, возвращает нужное и меняет порядок.
-- Ненужные разделы слева тоже можно спрятать.
-- Пипетка и GIF по умолчанию убраны с главной, вернуть их можно там же. Клавиша пипетки работает и без кнопки.
+- Внизу настроек плашки со ссылками: Telegram, Twitch, Discord, TikTok, YouTube и «Поддержка».
 
 **What's new**
 
-- The home tab can be customised: «Настроить кнопки» (customise buttons) removes buttons you do not need, brings them back and changes their order.
-- Sections on the left can be hidden too.
-- The colour picker and GIF are no longer on the home tab by default, you can bring them back in the same place. The colour picker hotkey works without the button.
+- Link buttons at the bottom of Settings: Telegram, Twitch, Discord, TikTok, YouTube and «Поддержка» (support the author).

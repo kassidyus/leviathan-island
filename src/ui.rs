@@ -1609,7 +1609,15 @@ impl Cx<'_, '_> {
 
     fn settings(&mut self, q: R) {
         self.head(q.x, q.y + 25.0, "Настройки");
-        let l = r(q.x, q.y + 40.0, q.w, q.h - 40.0);
+        // плашки автора всегда на виду, список крутится над ними
+        let w = (q.w - 40.0) / 6.0;
+        for (i, (ic, t, u)) in LINKS.iter().enumerate() {
+            let k = r(q.x + i as f32 * (w + 8.0), q.b() - 38.0, w, 38.0);
+            if self.btn(k, ic, t, *ic == "heart") {
+                self.act(Act::Url(u.to_string()));
+            }
+        }
+        let l = r(q.x, q.y + 40.0, q.w, q.h - 90.0);
         let cfg = self.m.cfg.clone();
         let size = rec_size(self.m.screen.0, self.m.screen.1, cfg.res);
         let upd = match &self.m.upd {
