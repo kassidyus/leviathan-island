@@ -488,6 +488,10 @@ fn glue(parts: &[(PathBuf, i64)], to: &Path) -> Win<()> {
                 if let (Some(sm), Some(k)) = (sm, kinds.get(i as usize)) {
                     if let Some(m) = map.iter().find(|m| m.0 == *k) {
                         sm.SetSampleTime(ts.max(0) + base)?;
+                        // порядок сжатия у кадров свой; без сдвига файл выбрасывает «опоздавшие»
+                        if let Ok(d) = sm.GetUINT64(&MFSampleExtension_DecodeTimestamp) {
+                            sm.SetUINT64(&MFSampleExtension_DecodeTimestamp, (d as i64 + base) as u64)?;
+                        }
                         wr.WriteSample(m.1, &sm)?;
                     }
                 }

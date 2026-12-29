@@ -66,6 +66,9 @@ jobs:
             "== $($_.Name) $($_.Length)"
             ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,nb_frames,duration,sample_rate,channels -of compact $_.FullName
           }
+          $n = ffprobe -v error -select_streams v -show_entries stream=nb_frames -of csv=p=0 "$([Environment]::GetFolderPath('MyPictures'))\LEVIATHAN Island\glued.mp4"
+          "Кадров после склейки: $n из 270"
+          if ([int]$n -ne 270) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: LEVIATHAN-Island-Setup
