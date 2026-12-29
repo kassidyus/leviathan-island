@@ -33,11 +33,53 @@ pub struct Cfg {
     pub fps: u32,
     pub res: u32, // высота кадра, 0 — как на экране
     pub qual: u32,
+    pub keys: [u32; 7], // порядок как в KEYS, 0 — не назначено
 }
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1 }
+        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, keys: KEYS0 }
     }
+}
+
+/// Сочетание хранится как (Alt 1, Ctrl 2, Shift 4, Win 8) << 16 | код клавиши Windows.
+pub const KEYS0: [u32; 7] = [0x6_0078, 0x6_0079, 0x6_007A, 0x6_007B, 0x6_0077, 0x6_0076, 0x6_0075];
+pub const KEYS: [(&str, &str); 7] = [("Открыть остров", "И закрыть его же"), ("Снимок области", "Выделить кусок экрана"), ("Текст с экрана", "Распознать и скопировать"), ("Пипетка", "Скопировать цвет под курсором"), ("Голосовой перевод", "Начать и закончить диктовку"), ("Запись экрана", "Начать и остановить"), ("Сохранить повтор", "Последние минуты в файл")];
+pub fn combo(c: u32) -> String {
+    if c == 0 {
+        return "Не назначено".into();
+    }
+    let (m, v) = (c >> 16, c & 0xFFFF);
+    let mut s = String::new();
+    for (b, n) in [(2, "Ctrl+"), (4, "Shift+"), (1, "Alt+"), (8, "Win+")] {
+        if m & b != 0 { s += n }
+    }
+    let k: String = match v {
+        0x30..=0x39 | 0x41..=0x5A => (v as u8 as char).to_string(),
+        0x60..=0x69 => format!("Num {}", v - 0x60),
+        0x70..=0x87 => format!("F{}", v - 0x6F),
+        _ => match v {
+            0x08 => "Backspace", 0x09 => "Tab", 0x0D => "Enter", 0x13 => "Pause", 0x14 => "Caps Lock", 0x1B => "Esc", 0x20 => "Пробел", 0x21 => "PgUp", 0x22 => "PgDn", 0x23 => "End", 0x24 => "Home", 0x25 => "Влево", 0x26 => "Вверх", 0x27 => "Вправо", 0x28 => "Вниз", 0x2C => "PrtSc", 0x2D => "Ins", 0x2E => "Del",
+            0x6A => "Num *", 0x6B => "Num +", 0x6D => "Num -", 0x6E => "Num .", 0x6F => "Num /", 0x90 => "Num Lock", 0x91 => "Scroll Lock",
+            0xBA => ";", 0xBB => "=", 0xBC => ",", 0xBD => "-", 0xBE => ".", 0xBF => "/", 0xC0 => "~", 0xDB => "[", 0xDC => "\\", 0xDD => "]", 0xDE => "'",
+            _ => return format!("{s}клавиша {v}"),
+        }.into(),
+    };
+    s + &k
+}
+/// Можно ли назначить; иначе причина для человека.
+pub fn combo_ok(c: u32, i: usize, all: &[u32; 7]) -> Result<(), String> {
+    let (m, v) = (c >> 16, c & 0xFFFF);
+    // без Ctrl, Alt или Win годятся только клавиши, которыми не печатают
+    if m & 11 == 0 && !matches!(v, 0x70..=0x87 | 0x13 | 0x2C | 0x91) {
+        return Err("Добавь Ctrl, Alt или Win, иначе клавиша перестанет печатать".into());
+    }
+    if (m == 2 && matches!(v, 0x41 | 0x43 | 0x53 | 0x56 | 0x58 | 0x59 | 0x5A)) || (m == 1 && matches!(v, 0x09 | 0x73)) {
+        return Err(format!("{} нужно самой Windows, возьми другое", combo(c)));
+    }
+    if let Some(j) = (0..7).find(|&j| j != i && all[j] == c) {
+        return Err(format!("{} уже занято: {}", combo(c), KEYS[j].0));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Default)]
@@ -175,6 +217,7 @@ pub struct Model {
     pub said: Option<String>, // новый распознанный текст для поля
     pub trans: String,
     pub cfg: Cfg,
+    pub key_bad: [bool; 7], // сочетание забрала другая программа
     pub now: f64,
     pub clock: String,
     pub date: String,
@@ -234,6 +277,7 @@ pub enum Act {
     StopRec,
     Replay(u32),
     RecCfg,
+    Keys,
     SaveReplay,
     Plain,
     Vpn,

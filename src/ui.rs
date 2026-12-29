@@ -8,6 +8,9 @@ pub const PH: f32 = 520.0;
 const RAIL: f32 = 158.0;
 pub const TABS: [(&str, &str); 9] = [("home", "Главная"), ("clip", "Буфер"), ("music", "Музыка"), ("note", "Заметки"), ("lang", "Перевод"), ("ai", "Чат с ИИ"), ("cloud", "Погода"), ("chip", "Система"), ("gear", "Настройки")];
 
+/// «Поле», которое ждёт сочетание клавиш.
+pub const BIND: &str = "hotkey";
+
 /// Поля в несколько строк.
 const AREAS: [&str; 2] = ["note", "said"];
 
@@ -70,10 +73,12 @@ pub struct Ui {
     pub week: bool,
     pub submit: Option<&'static str>,
     pub blink: f32,
+    pub bind: usize, // какое сочетание ждём, пока фокус на BIND
+    pub bind_msg: String,
 }
 impl Default for Ui {
     fn default() -> Self {
-        Ui { open: false, pin: false, tab: 0, m: (-1.0, -1.0), down: false, press: false, click: false, wheel: 0.0, drag: None, focus: None, edits: HashMap::new(), scroll: HashMap::new(), acts: vec![], w: 190.0, h: 34.0, v: (0.0, 0.0), grow: 0.0, hand: false, note: 0, sel: 0, devs: false, week: false, submit: None, blink: 1.0 }
+        Ui { open: false, pin: false, tab: 0, m: (-1.0, -1.0), down: false, press: false, click: false, wheel: 0.0, drag: None, focus: None, edits: HashMap::new(), scroll: HashMap::new(), acts: vec![], w: 190.0, h: 34.0, v: (0.0, 0.0), grow: 0.0, hand: false, note: 0, sel: 0, devs: false, week: false, submit: None, blink: 1.0, bind: 0, bind_msg: String::new() }
     }
 }
 impl Ui {
@@ -1113,7 +1118,7 @@ impl Cx<'_, '_> {
                 if self.btn(k, ic, &t, v == Voice::Idle) && v == Voice::Idle {
                     self.act(Act::Voice);
                 }
-                self.c.text(k.right() + 14.0, y + 25.5, F::Text, 15.0, DIM, "Ctrl+Shift+F8");
+                self.c.text(k.right() + 14.0, y + 25.5, F::Text, 15.0, DIM, &if self.m.cfg.keys[4] > 0 { combo(self.m.cfg.keys[4]) } else { String::new() });
             }
         }
         if self.btn(r(kb.x, y, 150.0, 40.0), "lang", "Перевести", false) && !said.trim().is_empty() && v == Voice::Idle {
@@ -1381,10 +1386,12 @@ impl Cx<'_, '_> {
             Upd::None if REPO.is_none() => "Эта сборка ещё не привязана к GitHub".into(),
             Upd::None => "Берутся с GitHub".into(),
         };
-        let rows: Vec<(&str, String, Result<bool, &str>)> = vec![
+        let names = cfg.keys.map(combo);
+        let wait = (self.u.focus == Some(BIND)).then_some(self.u.bind);
+        let mut rows: Vec<(&str, String, Result<bool, &str>)> = vec![
             ("Не показывать на стриме и записи", "Остров виден только тебе: OBS, Discord и скриншоты его не захватят".into(), Ok(cfg.hide_cap)),
             ("Прятать в полноэкранных играх", "Пока игра на весь экран, остров не рисуется и не отвлекает".into(), Ok(cfg.hide_full)),
-            ("Открывать наведением", "Иначе по клику. Клавиша Ctrl+Shift+F9 работает всегда".into(), Ok(cfg.hover)),
+            ("Открывать наведением", "Иначе по клику или клавишами".into(), Ok(cfg.hover)),
             ("Запускать вместе с Windows", "Появится сразу после входа".into(), Ok(self.m.autostart)),
             ("Запоминать скопированное", "До 60 записей, только в памяти. Закреплённые сохраняются".into(), Ok(cfg.clips)),
             ("Тексты песен", "Название трека уходит на сайт lrclib.net".into(), Ok(cfg.lyrics)),
@@ -1396,15 +1403,19 @@ impl Cx<'_, '_> {
             ("Ключ DeepL", if self.m.has_deepl { "Сохранён в зашифрованном виде, переводит DeepL".into() } else { "Не задан, переводит MyMemory".into() }, Err(if self.m.has_deepl { "Удалить" } else { "Добавить" })),
             ("Обновления", upd, Err(if matches!(self.m.upd, Upd::Ready(_)) { "Обновить" } else { "Проверить" })),
             ("Микрофон в записи экрана", "Звук компьютера пишется всегда, твой голос добавится к нему".into(), Ok(cfg.mic)),
-            ("Мгновенный повтор", "Держит в запасе последние минуты главного монитора. Сохранить: Ctrl+Shift+F6".into(), Ok(cfg.replay > 0)),
+            ("Мгновенный повтор", format!("Держит в запасе последние минуты главного монитора. Сохранить: {}", combo(cfg.keys[6])), Ok(cfg.replay > 0)),
             ("Длина повтора", format!("Займёт на диске до {} МБ и сотрётся само", (bitrate(size, cfg.fps, cfg.qual) as u64 + 192_000) * (cfg.keep as u64 + 15) / 8 / 1_000_000), Err(match cfg.keep { 30 => "30 секунд", 60 => "1 минута", 300 => "5 минут", _ => "3 минуты" })),
             ("Кадры в записи", if cfg.fps > 60 { "120 имеет смысл на мониторе от 120 Гц, файл тяжелее".into() } else { "60 для игр, 30 для уроков и рабочего стола".into() }, Err(match cfg.fps { 30 => "30 к/с", 120 => "120 к/с", _ => "60 к/с" })),
             ("Размер записи", format!("Кадр {}×{}", size.0, size.1), Err(match cfg.res { 1080 => "1080p", 720 => "720p", _ => "Как экран" })),
             ("Качество записи", format!("Около {} МБ за минуту", (bitrate(size, cfg.fps, cfg.qual) as u64 + 192_000) * 60 / 8 / 1_000_000), Err(["Обычное", "Высокое", "Максимум"][cfg.qual.min(2) as usize])),
             ("VPN Cloudflare WARP", if self.m.warp_busy { "Ставлю, Windows может спросить разрешение".into() } else if self.m.warp { "Включается и плиткой VPN на главной. Страну выбрать нельзя".into() } else { "Бесплатный, без выбора страны. Ставя его, ты принимаешь условия Cloudflare".into() }, Err(if self.m.warp_busy { "Подожди" } else if !self.m.warp { "Поставить" } else if self.m.vpn.is_some() { "Выключить" } else { "Включить" })),
-            ("Клавиши", "Ctrl+Shift и F6 повтор, F7 запись, F8 перевод, F10 область, F11 текст, F12 пипетка".into(), Err("")),
-            ("LEVIATHAN Island", format!("Версия {VERSION}"), Err("Выйти")),
+            ("Клавиши", "Нажми на сочетание справа и набери своё. Esc отмена, Backspace убрать".into(), Err(if cfg.keys == KEYS0 { "" } else { "Сбросить" })),
         ];
+        for (i, (t, d)) in KEYS.iter().enumerate() {
+            let d = if wait == Some(i) && !self.u.bind_msg.is_empty() { self.u.bind_msg.clone() } else if self.m.key_bad[i] && wait.is_none() { "Занято другой программой, выбери другое".into() } else { d.to_string() };
+            rows.push((t, d, Err(if wait == Some(i) { "Набери сочетание" } else { &names[i] })));
+        }
+        rows.push(("LEVIATHAN Island", format!("Версия {VERSION}"), Err("Выйти")));
         let rh = 60.0;
         let s = self.scroll("set", l, rows.len() as f32 * rh);
         let vis = l.has(self.mp());
@@ -1414,8 +1425,11 @@ impl Cx<'_, '_> {
                 continue;
             }
             self.c.text(k.x, k.y + 26.0, F::Bold, 19.0, BONE, t);
-            let dt = self.c.fit(F::Text, 16.0, d, k.w - 180.0);
-            self.c.text(k.x, k.y + 46.0, F::Text, 16.0, FOG, &dt);
+            let key = (21..28).contains(&i);
+            let bw = if key { 180.0 } else { 116.0 };
+            let bad = key && (wait == Some(i - 21) && !self.u.bind_msg.is_empty() || self.m.key_bad[i - 21] && wait.is_none());
+            let dt = self.c.fit(F::Text, 16.0, d, k.w - bw - 24.0);
+            self.c.text(k.x, k.y + 46.0, F::Text, 16.0, if bad { RED } else { FOG }, &dt);
             self.hr(k.x, k.b() - 1.0, k.w);
             let click = match c {
                 Ok(on) => {
@@ -1433,7 +1447,7 @@ impl Cx<'_, '_> {
                     }
                     false
                 }
-                Err(b) => self.btn(r(k.right() - 116.0, k.y + 13.0, 116.0, 34.0), "", b, i == 12 && *b == "Обновить"),
+                Err(b) => self.btn(r(k.right() - bw, k.y + 13.0, bw, 34.0), "", b, i == 12 && *b == "Обновить" || key && wait == Some(i - 21)),
             };
             if !(click && vis) {
                 continue;
@@ -1466,6 +1480,13 @@ impl Cx<'_, '_> {
                 19 if self.m.warp_busy => Act::Save,
                 19 if self.m.warp => Act::Vpn,
                 19 => Act::Warp,
+                20 => { g.keys = KEYS0; Act::Keys }
+                21..=27 => {
+                    self.u.focus = Some(BIND);
+                    self.u.bind = i - 21;
+                    self.u.bind_msg.clear();
+                    continue;
+                }
                 _ => Act::Quit,
             };
             self.act(a);

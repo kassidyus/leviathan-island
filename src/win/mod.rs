@@ -207,6 +207,7 @@ struct App {
     rel: Arc<Mutex<Option<net::Rel>>>,
     quit: bool,
     due: Instant,
+    bind: bool, // ждём сочетание, свои клавиши отпущены
 }
 thread_local!(static APP: std::cell::RefCell<Option<App>> = const { std::cell::RefCell::new(None) });
 
@@ -308,16 +309,12 @@ pub fn main(a: &[String]) {
             std::thread::sleep(Duration::from_secs(6 * 3600));
         }
     }));
-    let mut app = App { h, sh, ui: Ui::default(), fonts: Fonts::new(), surf: None, s: 1.0, mon: RECT::default(), dirty: true, moving: true, last: Instant::now(), leave: None, enter: None, blink: Instant::now(), next_blink: 4.0, full: false, force: false, check: Instant::now(), minute: 99, track: false, aud, med, wea, ans, token, rel, quit: false, due: Instant::now() };
+    let mut app = App { h, sh, ui: Ui::default(), fonts: Fonts::new(), surf: None, s: 1.0, mon: RECT::default(), dirty: true, moving: true, last: Instant::now(), leave: None, enter: None, blink: Instant::now(), next_blink: 4.0, full: false, force: false, check: Instant::now(), minute: 99, track: false, aud, med, wea, ans, token, rel, quit: false, due: Instant::now(), bind: false };
     app.place();
     app.tray(true);
     unsafe {
         let _ = AddClipboardFormatListener(h);
-        for (i, k) in [VK_F9, VK_F10, VK_F11, VK_F12, VK_F8, VK_F7, VK_F6].iter().enumerate() {
-            if RegisterHotKey(Some(h), i as i32 + 1, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, k.0 as u32).is_err() {
-                log(&format!("Клавиша Ctrl+Shift+F{} занята другой программой", [9, 10, 11, 12, 8, 7, 6][i]));
-            }
-        }
+        app.hotkeys(true);
         app.clip();
         app.frame();
         let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
@@ -329,6 +326,7 @@ pub fn main(a: &[String]) {
         loop {
             let mut wait = 1000;
             run(&mut |a| {
+                a.bind_sync();
                 wait = a.wait();
                 a.due = Instant::now() + Duration::from_millis(wait as u64);
             });
@@ -716,8 +714,9 @@ impl App {
             Act::Replay(n) => {
                 rec::replay(sh.clone(), n);
                 self.save();
-                if n > 0 { say("replay", "Повтор включён, сохранить: Ctrl+Shift+F6", Some(true)) } else { say("replay", "Повтор выключен", None) }
+                if n > 0 { { let k = sh.with(|m| m.cfg.keys[6]); say("replay", &if k > 0 { format!("Повтор включён, сохранить: {}", combo(k)) } else { "Повтор включён".into() }, Some(true)) } } else { say("replay", "Повтор выключен", None) }
             }
+            Act::Keys => { self.hotkeys(true); self.save() }
             Act::RecCfg => { rec::changed(); self.save() }
             Act::SaveReplay => rec::save(sh),
             Act::Plain => match clipboard::text() {
@@ -837,6 +836,53 @@ impl App {
             }
         }
     }
+    /// Занять у Windows свои сочетания или отпустить их на время набора нового.
+    fn hotkeys(&mut self, on: bool) {
+        let k = self.sh.with(|m| m.cfg.keys);
+        let mut bad = [false; 7];
+        for i in 0..7 {
+            unsafe {
+                let _ = UnregisterHotKey(Some(self.h), i as i32 + 1);
+                if on && k[i] > 0 && !reg_key(self.h, i as i32 + 1, k[i]) {
+                    bad[i] = true;
+                    log(&format!("{} занято другой программой: {}", combo(k[i]), KEYS[i].0));
+                }
+            }
+        }
+        if on { self.sh.with(|m| m.key_bad = bad) }
+    }
+    fn bind_sync(&mut self) {
+        let b = self.ui.focus == Some(BIND);
+        if b != self.bind {
+            self.bind = b;
+            self.hotkeys(!b);
+        }
+    }
+    /// Человек набирает новое сочетание.
+    fn bind_key(&mut self, v: VIRTUAL_KEY) {
+        if matches!(v, VK_CONTROL | VK_SHIFT | VK_MENU | VK_LWIN | VK_RWIN | VK_LCONTROL | VK_RCONTROL | VK_LSHIFT | VK_RSHIFT | VK_LMENU | VK_RMENU | VK_PROCESSKEY | VK_PACKET) {
+            return;
+        }
+        let dn = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) < 0 };
+        let md = dn(VK_MENU) as u32 | (dn(VK_CONTROL) as u32) << 1 | (dn(VK_SHIFT) as u32) << 2 | ((dn(VK_LWIN) || dn(VK_RWIN)) as u32) << 3;
+        let i = self.ui.bind;
+        self.dirty = true;
+        let c = match v {
+            VK_ESCAPE if md == 0 => { self.ui.focus = None; return }
+            VK_BACK | VK_DELETE if md == 0 => 0,
+            _ => md << 16 | v.0 as u32,
+        };
+        if c > 0 {
+            let r = combo_ok(c, i, &self.sh.with(|m| m.cfg.keys)).and_then(|_| {
+                // свои отпущены: отказ значит, что сочетание держит кто-то другой
+                if reg_key(self.h, 99, c) { unsafe { let _ = UnregisterHotKey(Some(self.h), 99); } Ok(()) } else { Err(format!("{} занято другой программой", combo(c))) }
+            });
+            if let Err(e) = r { self.ui.bind_msg = e; return }
+        }
+        self.sh.with(|m| m.cfg.keys[i] = c);
+        self.ui.focus = None;
+        self.save();
+    }
     fn focus(&self) {
         self.grab(true);
         unsafe {
@@ -917,6 +963,10 @@ impl App {
                     let _ = SetCursor(LoadCursorW(None, if self.ui.hand { IDC_HAND } else { IDC_ARROW }).ok());
                     return Some(1);
                 }
+                WM_KEYDOWN | WM_SYSKEYDOWN if self.ui.focus == Some(BIND) => self.bind_key(VIRTUAL_KEY(wp.0 as u16)),
+                // PrtSc присылает только отпускание
+                WM_KEYUP | WM_SYSKEYUP if self.ui.focus == Some(BIND) && wp.0 == VK_SNAPSHOT.0 as usize => self.bind_key(VK_SNAPSHOT),
+                WM_CHAR if self.ui.focus == Some(BIND) => {}
                 WM_CHAR => {
                     // пары UTF-16 для эмодзи приходят двумя сообщениями, их пропускаем; Win+V вставит целиком
                     if let Some(c) = char::from_u32(wp.0 as u32).filter(|c| !c.is_control()) {
@@ -955,6 +1005,9 @@ impl App {
         }
         Some(0)
     }
+}
+fn reg_key(h: HWND, id: i32, c: u32) -> bool {
+    unsafe { RegisterHotKey(Some(h), id, HOT_KEY_MODIFIERS(c >> 16) | MOD_NOREPEAT, c & 0xFFFF).is_ok() }
 }
 impl Shared {
     /// Без пробуждения окна.

@@ -57,6 +57,18 @@ pub fn run(dir: &str) {
     u.tab = 8;
     u.scroll.insert("set", 790.0);
     shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/set2.png"));
+    u.scroll.insert("set", 1200.0);
+    m.cfg.keys[1] = 2 << 16 | 0x2C;
+    m.cfg.keys[3] = 0;
+    m.key_bad[4] = true;
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/keys1.png"));
+    u.focus = Some(BIND);
+    u.bind = 5;
+    u.bind_msg = combo_ok(m.cfg.keys[0], 5, &m.cfg.keys).unwrap_err();
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/keys2.png"));
+    u.focus = None;
+    m.cfg.keys = KEYS0;
+    m.key_bad = [false; 7];
     let t = std::time::Instant::now();
     for _ in 0..50 {
         let mut c = Canvas::new(924, 520, 1.0, &mut f);
