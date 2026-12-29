@@ -70,6 +70,16 @@ pub fn run(dir: &str) {
     m.voice = Voice::Idle;
     m.loud = Loud::Fine;
     m.cfg.mic_dev.clear();
+    u.tab = 0;
+    u.edit = true;
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/edit1.png"));
+    m.cfg.tiles = ["rec", "replay", "down", "area", "gif"].map(String::from).to_vec();
+    m.cfg.hide = ["note", "cloud", "ai"].map(String::from).to_vec();
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/edit2.png"));
+    u.edit = false;
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/edit3.png"));
+    m.cfg.tiles = tiles0();
+    m.cfg.hide.clear();
     u.tab = 8;
     m.vpn = Some("x".into());
     m.gate = Some(("JP".into(), "public-vpn-0".into()));

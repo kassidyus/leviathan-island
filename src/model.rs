@@ -37,12 +37,28 @@ pub struct Cfg {
     pub mic_dev: String, // пусто — как в Windows
     pub mic_name: String,
     pub boost: bool,
+    pub tiles: Vec<String>, // кнопки на главной по порядку, см. TILES
+    pub hide: Vec<String>, // спрятанные разделы слева
     pub vpn: String, // что включать плиткой: warp или код страны
     pub keys: [u32; 7], // порядок как в KEYS, 0 — не назначено
 }
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, vpn: String::new(), keys: KEYS0 }
+        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, tiles: tiles0(), hide: vec![], vpn: String::new(), keys: KEYS0 }
+    }
+}
+
+/// Кнопки главной: код, он же значок, и название.
+pub const TILES: [(&str, &str); 12] = [("area", "Область"), ("screen", "Весь экран"), ("ocr", "Текст с экрана"), ("qr", "QR-код"), ("text", "Чистый текст"), ("rec", "Запись экрана"), ("replay", "Повтор"), ("down", "Сохр. повтор"), ("folder", "Папка снимков"), ("shield", "VPN"), ("pipette", "Пипетка"), ("gif", "GIF области")];
+/// Сразу видно всё, кроме редкого: пипетки и GIF.
+pub fn tiles0() -> Vec<String> {
+    TILES.iter().take(10).map(|t| t.0.to_string()).collect()
+}
+/// Убрать, если есть; иначе поставить в конец.
+pub fn flip(v: &mut Vec<String>, id: &str) {
+    match v.iter().position(|x| x == id) {
+        Some(i) => { v.remove(i); }
+        None => v.push(id.to_string()),
     }
 }
 
@@ -535,6 +551,19 @@ mod t {
         assert_eq!(gate_countries(&l), [("JP".into(), "Япония".into(), 2), ("KR".into(), "Южная Корея".into(), 1)]);
         assert_eq!(trace_parse("fl=1\nip=1.2.3.4\nloc=PL\nwarp=on\n"), Some(("1.2.3.4".into(), "PL".into(), true)));
         assert_eq!(trace_parse("<html>"), None);
+    }
+    #[test]
+    fn tiles() {
+        // настройки от прошлых версий: новых полей нет, лишнего не прячем
+        let c: Cfg = serde_json::from_str(r#"{"hover":true,"city":"Осло"}"#).unwrap();
+        assert!(c.hover && c.tiles == tiles0() && c.hide.is_empty());
+        assert!(!c.tiles.iter().any(|t| t == "gif" || t == "pipette"));
+        let mut v = c.tiles;
+        flip(&mut v, "area");
+        flip(&mut v, "gif");
+        flip(&mut v, "area");
+        assert_eq!(v[0], "screen");
+        assert_eq!(v[v.len() - 2..], ["gif", "area"]);
     }
     #[test]
     fn combos() {

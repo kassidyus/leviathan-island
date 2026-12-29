@@ -41,9 +41,12 @@
 
 - **Открыть панель:** нажми на остров сверху или Ctrl+Shift+F9.
 - **Свернуть:** убери мышку с панели. Булавка слева внизу держит её открытой.
+- **Лишние кнопки:** «Настроить кнопки» на главной. Там же прячутся разделы слева. Пипетка и GIF сначала выключены.
 - **Город для погоды:** вкладка «Погода».
 - **Не видно в игре:** остров прячется на полном экране. Это отключается в настройках.
 - **Не видно на стриме:** остров можно скрыть от OBS, Discord и скриншотов, тоже в настройках.
+
+![Выбор кнопок и разделов](docs/customise.png)
 
 ### Запись и повтор
 
@@ -216,6 +219,7 @@ makensis /INPUTCHARSET UTF8 installer\island.nsi
 
 - **Open the panel:** click the island at the top or press Ctrl+Shift+F9.
 - **Collapse it:** move the mouse away. The pin at the bottom left keeps it open.
+- **Buttons you do not need:** «Настроить кнопки» (customise buttons) on the home tab. You can hide sections on the left there too. The colour picker and GIF are off at first.
 - **City for the weather:** the Weather tab («Погода»).
 - **Hidden in games:** the island hides in full screen. You can turn this off in Settings («Настройки»).
 - **Hidden on stream:** the island can be hidden from OBS, Discord and screenshots, also in Settings.

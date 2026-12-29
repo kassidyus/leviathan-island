@@ -71,6 +71,7 @@ pub struct Ui {
     pub sel: usize,
     pub devs: bool,
     pub mics: bool,
+    pub edit: bool, // открыт выбор кнопок главной
     pub week: bool,
     pub submit: Option<&'static str>,
     pub blink: f32,
@@ -79,7 +80,7 @@ pub struct Ui {
 }
 impl Default for Ui {
     fn default() -> Self {
-        Ui { open: false, pin: false, tab: 0, m: (-1.0, -1.0), down: false, press: false, click: false, wheel: 0.0, drag: None, focus: None, edits: HashMap::new(), scroll: HashMap::new(), acts: vec![], w: 190.0, h: 34.0, v: (0.0, 0.0), grow: 0.0, hand: false, note: 0, sel: 0, devs: false, mics: false, week: false, submit: None, blink: 1.0, bind: 0, bind_msg: String::new() }
+        Ui { open: false, pin: false, tab: 0, m: (-1.0, -1.0), down: false, press: false, click: false, wheel: 0.0, drag: None, focus: None, edits: HashMap::new(), scroll: HashMap::new(), acts: vec![], w: 190.0, h: 34.0, v: (0.0, 0.0), grow: 0.0, hand: false, note: 0, sel: 0, devs: false, mics: false, edit: false, week: false, submit: None, blink: 1.0, bind: 0, bind_msg: String::new() }
     }
 }
 impl Ui {
@@ -464,6 +465,10 @@ impl Cx<'_, '_> {
         self.c.text(82.0, 57.0, F::Text, 16.0, FOG, "Island");
         let mut y = 76.0;
         for (i, (ic, t)) in TABS.iter().enumerate() {
+            // спрятанный раздел виден, только пока открыт
+            if self.u.tab != i && self.m.cfg.hide.iter().any(|x| x == ic) {
+                continue;
+            }
             let q = r(20.0, y, RAIL - 8.0, 35.0);
             let on = self.u.tab == i;
             let h = self.hot(q);
@@ -477,6 +482,7 @@ impl Cx<'_, '_> {
             self.c.text(q.x + 42.0, y + 23.5, F::Bold, 17.0, c, t);
             if self.hit(q) && !on {
                 self.u.tab = i;
+                self.u.edit = false;
                 self.u.focus = None;
                 self.u.devs = false;
                 self.u.mics = false;
@@ -631,7 +637,60 @@ impl Cx<'_, '_> {
         self.hit(q)
     }
 
+    /// Что показывать на главной и слева.
+    fn arrange(&mut self, q: R) {
+        self.head(q.x, q.y + 22.0, "Кнопки на главной");
+        self.c.text(q.x, q.y + 46.0, F::Text, 16.0, FOG, "Нажми, чтобы убрать или вернуть. Возвращённая встаёт в конец, так меняется порядок");
+        let w = (q.w - 24.0) / 4.0;
+        for (i, (id, t)) in TILES.iter().enumerate() {
+            let k = r(q.x + (i % 4) as f32 * (w + 8.0), q.y + 62.0 + (i / 4) as f32 * 80.0, w, 72.0);
+            let at = self.m.cfg.tiles.iter().position(|x| x == id);
+            let h = self.hot(k);
+            let c = if at.is_some() { BONE } else { DIM };
+            self.c.cut(k, 11.0, if h { LIFT } else if at.is_some() { HULL } else { DEEP }, 1.0);
+            self.c.cut_line(k, 11.0, if at.is_some() { OK } else { SEAM }, 1.0);
+            self.c.icon(id, k.x + 13.0, k.y + 11.0, 21.0, c, 1.0);
+            if let Some(n) = at {
+                self.c.text_r(k.right() - 13.0, k.y + 27.0, F::Bold, 16.0, OK, &(n + 1).to_string());
+            }
+            self.c.text(k.x + 13.0, k.b() - 11.0, F::Bold, 17.0, c, t);
+            if self.hit(k) {
+                flip(&mut self.m.cfg.tiles, id);
+                self.act(Act::Save);
+            }
+        }
+        let y = q.y + 62.0 + 240.0 + 24.0;
+        self.head(q.x, y, "Разделы слева");
+        let tabs = &TABS[1..TABS.len() - 1];
+        for (i, (id, t)) in tabs.iter().enumerate() {
+            let k = r(q.x + (i % 4) as f32 * (w + 8.0), y + 14.0 + (i / 4) as f32 * 44.0, w, 36.0);
+            let on = !self.m.cfg.hide.iter().any(|x| x == id);
+            let h = self.hot(k);
+            let c = if on { BONE } else { DIM };
+            self.c.cut(k, 9.0, if h { LIFT } else if on { HULL } else { DEEP }, 1.0);
+            self.c.cut_line(k, 9.0, if on { OK } else { SEAM }, 1.0);
+            self.c.icon(id, k.x + 11.0, k.y + 9.0, 18.0, c, 1.0);
+            self.c.text(k.x + 38.0, k.y + 24.0, F::Bold, 16.0, c, t);
+            if self.hit(k) {
+                flip(&mut self.m.cfg.hide, id);
+                self.act(Act::Save);
+            }
+        }
+        let b = q.b() - 38.0;
+        if self.btn(r(q.x, b, 160.0, 38.0), "", "Готово", true) {
+            self.u.edit = false;
+        }
+        if (self.m.cfg.tiles != tiles0() || !self.m.cfg.hide.is_empty()) && self.btn(r(q.x + 170.0, b, 160.0, 38.0), "", "Вернуть как было", false) {
+            self.m.cfg.tiles = tiles0();
+            self.m.cfg.hide.clear();
+            self.act(Act::Save);
+        }
+    }
+
     fn home(&mut self, q: R) {
+        if self.u.edit {
+            return self.arrange(q);
+        }
         let lw = 418.0;
         // плеер
         let p = r(q.x, q.y, lw, 122.0);
@@ -697,32 +756,35 @@ impl Cx<'_, '_> {
         let rep = self.m.cfg.replay;
         let keep = self.m.cfg.keep;
         let rt = if rep == 0 { "Повтор".to_string() } else if rep < 60 { format!("Повтор {rep} с") } else { format!("Повтор {} мин", rep / 60) };
-        let tiles: [(&str, &str, Act); 12] = [
-            ("area", "Область", Act::Shot("area")),
-            ("screen", "Весь экран", Act::Shot("full")),
-            ("ocr", "Текст с экрана", Act::Shot("ocr")),
-            ("qr", "QR-код", Act::Shot("qr")),
-            ("pipette", "Пипетка", Act::Shot("pick")),
-            ("text", "Чистый текст", Act::Plain),
-            ("rec", if self.m.rec.is_some_and(|r| !r.1) { "Остановить" } else { "Запись экрана" }, if self.m.rec.is_some() { Act::StopRec } else { Act::Shot("rec") }),
-            ("replay", &rt, Act::Replay(if rep > 0 { 0 } else { keep })),
-            ("down", "Сохр. повтор", Act::SaveReplay),
-            ("gif", "GIF области", Act::Shot("gif")),
-            ("folder", "Папка снимков", Act::Folder),
-            ("shield", if vpn.is_some() { "VPN включён" } else { "VPN" }, Act::Vpn),
-        ];
-        let th = (q.h - 40.0) / 6.0;
-        for (i, (ic, t, a)) in tiles.into_iter().enumerate() {
+        let ids: Vec<String> = self.m.cfg.tiles.iter().filter(|x| TILES.iter().any(|t| t.0 == **x)).cloned().collect();
+        let rows = ids.len().div_ceil(2).max(1) as f32;
+        let th = ((q.h - 40.0 - 8.0 * (rows - 1.0)) / rows).min(92.0);
+        for (i, id) in ids.iter().enumerate() {
+            let rec = self.m.rec.is_some_and(|r| !r.1);
+            let (t, a): (&str, Act) = match id.as_str() {
+                "area" => ("Область", Act::Shot("area")),
+                "screen" => ("Весь экран", Act::Shot("full")),
+                "ocr" => ("Текст с экрана", Act::Shot("ocr")),
+                "qr" => ("QR-код", Act::Shot("qr")),
+                "pipette" => ("Пипетка", Act::Shot("pick")),
+                "text" => ("Чистый текст", Act::Plain),
+                "rec" => (if rec { "Остановить" } else { "Запись экрана" }, if self.m.rec.is_some() { Act::StopRec } else { Act::Shot("rec") }),
+                "replay" => (&rt, Act::Replay(if rep > 0 { 0 } else { keep })),
+                "down" => ("Сохр. повтор", Act::SaveReplay),
+                "gif" => ("GIF области", Act::Shot("gif")),
+                "folder" => ("Папка снимков", Act::Folder),
+                _ => (if vpn.is_some() { "VPN включён" } else { "VPN" }, Act::Vpn),
+            };
             let k = r(tx + (i % 2) as f32 * (tw + 8.0), q.y + (i / 2) as f32 * (th + 8.0), tw, th);
             let h = self.hot(k);
-            let on = (i == 11 && vpn.is_some()) || (i == 7 && rep > 0);
-            let live = i == 6 && self.m.rec.is_some_and(|r| !r.1);
-            let dim = i == 8 && rep == 0;
+            let on = (id == "shield" && vpn.is_some()) || (id == "replay" && rep > 0);
+            let live = id == "rec" && rec;
+            let dim = id == "down" && rep == 0;
             self.c.cut(k, 11.0, if on { [16, 44, 31] } else if h { LIFT } else { HULL }, 1.0);
             if h || on {
                 self.c.cut_line(k, 11.0, if on { OK } else { DIM }, 1.0);
             }
-            self.c.icon(ic, k.x + 14.0, k.y + 11.0, 22.0, if live { RED } else if on { OK } else if dim { DIM } else { BONE }, 1.0);
+            self.c.icon(id, k.x + 14.0, k.y + 11.0, 22.0, if live { RED } else if on { OK } else if dim { DIM } else { BONE }, 1.0);
             let t = self.c.fit(F::Bold, 17.0, t, tw - 16.0);
             self.c.text(k.x + 14.0, k.b() - 11.0, F::Bold, 17.0, if live { RED } else if on { OK } else if dim { DIM } else { BONE }, &t);
             if self.hit(k) {
@@ -731,6 +793,9 @@ impl Cx<'_, '_> {
                 }
                 self.act(a);
             }
+        }
+        if self.btn(r(tx, q.b() - 31.0, tw * 2.0 + 8.0, 31.0), "gear", "Настроить кнопки", false) {
+            self.u.edit = true;
         }
         self.devlist(q.x + lw - 178.0, q.y + 172.0);
     }
@@ -1588,6 +1653,7 @@ impl Cx<'_, '_> {
         let mic = if cfg.mic_dev.is_empty() { "Как в Windows".to_string() } else { cfg.mic_name.clone() };
         rows.push(("Микрофон", "Для перевода и записи экрана".into(), Err(&mic)));
         rows.push(("Подтягивать тихий голос", "Если говоришь негромко, усилит запись перед распознаванием".into(), Ok(cfg.boost)));
+        rows.push(("Кнопки и разделы", "Что показывать на главной и слева".into(), Err("Настроить")));
         rows.push(("LEVIATHAN Island", format!("Версия {VERSION}"), Err("Выйти")));
         let rh = 60.0;
         let s = self.scroll("set", l, rows.len() as f32 * rh);
@@ -1667,6 +1733,7 @@ impl Cx<'_, '_> {
                     Act::Mic
                 }
                 29 => { g.boost = !g.boost; Act::Save }
+                30 => { self.u.tab = 0; self.u.edit = true; Act::Save }
                 _ => Act::Quit,
             };
             self.act(a);
