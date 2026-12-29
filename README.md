@@ -138,9 +138,9 @@
 > [!IMPORTANT]
 > **Перед запуском сверь SHA-256.** Если в файле изменён хотя бы один байт, отпечаток будет другим.
 
-**SHA-256 файла `LEVIATHAN-Island-Setup.exe`, версия <!--ver-->2.5.0<!--/ver-->:**
+**SHA-256 файла `LEVIATHAN-Island-Setup.exe`, версия <!--ver-->2.6.0<!--/ver-->:**
 
-<code><!--sha-->80bdfdd7fb4811b192e8c87adca1d7f02e70dca90cf9337508bc142d4acff321<!--/sha--></code>
+<code><!--sha-->ac9a384aba945262dbbe58930d2c47f8bd1bf40a85851336a1f99df0d90fc769<!--/sha--></code>
 
 1. Открой папку, куда скачался файл.
 2. Зажми **Shift**, нажми правой кнопкой по пустому месту и выбери **«Открыть в терминале»** или «Открыть окно PowerShell здесь».
@@ -327,9 +327,9 @@ Download the program **only** from [Releases](../../releases/latest).
 > [!IMPORTANT]
 > **Check the SHA-256 before running the file.** If even one byte has changed, the fingerprint will be different.
 
-**SHA-256 of `LEVIATHAN-Island-Setup.exe`, version <!--ver-->2.5.0<!--/ver-->:**
+**SHA-256 of `LEVIATHAN-Island-Setup.exe`, version <!--ver-->2.6.0<!--/ver-->:**
 
-<code><!--sha-->80bdfdd7fb4811b192e8c87adca1d7f02e70dca90cf9337508bc142d4acff321<!--/sha--></code>
+<code><!--sha-->ac9a384aba945262dbbe58930d2c47f8bd1bf40a85851336a1f99df0d90fc769<!--/sha--></code>
 
 1. Open the folder with the downloaded file.
 2. Hold **Shift**, right-click an empty space and choose **"Open in Terminal"** or "Open PowerShell window here".
