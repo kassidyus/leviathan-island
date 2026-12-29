@@ -585,6 +585,11 @@ pub fn bitrate(size: (u32, u32), fps: u32, qual: u32) -> u32 {
     ((size.0 as u64 * size.1 as u64 * f * bpp / 100) as u32).clamp(3_000_000, 80_000_000)
 }
 
+/// Русский или английский. Русская фраза с английскими словами остаётся русской.
+pub fn tongue(t: &str) -> &'static str {
+    let ru = t.chars().filter(|c| matches!(c, 'а'..='я' | 'А'..='Я' | 'ё' | 'Ё')).count();
+    if t.chars().filter(|c| c.is_ascii_alphabetic()).count() > ru * 3 { "en" } else { "ru" }
+}
 /// Общая нагрузка видеокарты: у каждого блока складываем процессы и берём самый занятый блок, как диспетчер задач.
 /// Имя показания: pid_1_luid_0x0_0xAB_phys_0_eng_3_engtype_3D.
 pub fn gpu_load(v: &[(String, f64)], luid: &str) -> f32 {
@@ -622,6 +627,10 @@ mod t {
             }
         }
         assert!(!looks_key(4, "sk-ключ"));
+    }
+    #[test]
+    fn tongues() {
+        assert_eq!((tongue("Включи voice mode"), tongue("Hold the stairs"), tongue("Рестарт, okay"), tongue("123")), ("ru", "en", "ru", "ru"));
     }
     #[test]
     fn gpu() {

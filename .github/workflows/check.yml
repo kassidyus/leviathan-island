@@ -52,6 +52,33 @@ jobs:
           $l = Get-Content "$env:LOCALAPPDATA\LEVIATHAN Island\log.txt" -Encoding utf8 | Select-String 'проба речи'
           $l
           if ($p.ExitCode -ne 0 -or @($l | Select-String 'Лукоморья').Count -ne 2) { exit 1 }
+      - name: Английская речь и замена прошлой модели
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $g = "$env:LOCALAPPDATA\LEVIATHAN Island"; $f = "$g\log.txt"
+          Add-Type -AssemblyName System.Speech
+          $v = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $v.SetOutputToWaveFile("$pwd\en.wav", (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')))
+          $v.Speak('Hold the stairs, two enemies are coming from the left side. Wait until I reload my weapon.'); $v.Dispose()
+          $n = @(Get-Content $f -Encoding utf8).Count
+          Start-Process test\release\LEVIATHAN-Island.exe "--hear en.wav" -Wait
+          $l = Get-Content $f -Encoding utf8 | Select-Object -Skip $n | Select-String 'проба речи'
+          $l
+          if (@($l | Select-String 'enemies.*"en"').Count -lt 1) { exit 1 }
+          # как у людей до обновления: лежит только прошлая модель
+          Remove-Item "$g\speech\ru4" -Recurse
+          curl.exe -fsSL --retry 3 -o v3.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16.tar.bz2
+          tar -xf v3.tar.bz2
+          Move-Item sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16 "$g\speech\ru"
+          $n = @(Get-Content $f -Encoding utf8).Count
+          Start-Process test\release\LEVIATHAN-Island.exe "--hear tools\speech-test.wav" -Wait
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\LEVIATHAN Island\LEVIATHAN-Island.exe" -PassThru
+          for ($i = 0; $i -lt 40 -and (Test-Path "$g\speech\ru"); $i++) { Start-Sleep 5 }
+          Start-Sleep 2; Stop-Process $p
+          Get-Content $f -Encoding utf8 | Select-Object -Skip $n
+          Get-ChildItem "$g\speech" -Recurse -File | ForEach-Object { "$($_.FullName.Substring($g.Length)) $($_.Length)" }
+          if ((Test-Path "$g\speech\ru") -or !(Test-Path "$g\speech\ru4\tokens.txt")) { exit 1 }
       - name: ИИ и видеокарта
         timeout-minutes: 4
         shell: pwsh

@@ -1124,7 +1124,7 @@ impl Cx<'_, '_> {
         let k = r(q.x + cw - 118.0, y - 2.0, 118.0, 27.0);
         let h = self.hot(k);
         self.c.cut(k, 6.0, if h { LIFT } else { HULL }, 1.0);
-        let t = if self.m.cfg.ru { "Речь: русская" } else { "Речь: другая" };
+        let t = if self.m.cfg.ru { "Речь: рус и англ" } else { "Речь: другая" };
         let tw = self.c.tw(F::Bold, 15.0, t);
         self.c.text(k.x + (k.w - tw) / 2.0, k.y + 18.5, F::Bold, 15.0, BONE, t);
         if self.hit(k) && free {
@@ -1196,7 +1196,7 @@ impl Cx<'_, '_> {
         let y = q.b() - 40.0;
         let v = self.m.voice;
         if !self.m.model {
-            let (t, on) = match v { Voice::Load(p) => (if p >= 100 { "Распаковываю модель".into() } else { format!("Скачиваю модель речи: {p}%") }, true), _ => (format!("Скачать модель речи, {} МБ", if self.m.cfg.ru { 170 } else { 190 }), false) };
+            let (t, on) = match v { Voice::Load(p) => (if p >= 100 { "Распаковываю модель".into() } else { format!("Скачиваю модель речи: {p}%") }, true), _ => (format!("Скачать модель речи, {} МБ", if self.m.cfg.ru { 167 } else { 190 }), false) };
             if self.btn(r(q.x, y, 280.0, 40.0), if on { "" } else { "down" }, &t, !on) && !on {
                 self.act(Act::VoiceGet);
             }

@@ -116,8 +116,8 @@ Section "Запускать вместе с Windows" S3
   ${EndIf}
 SectionEnd
 
-Section "Модель русской речи для голосового перевода, 170 МБ" S4
-  AddSize 226462
+Section "Модель русской и английской речи для перевода, 167 МБ" S4
+  AddSize 241602
   ${IfNot} ${Silent}
     FindWindow $0 "#32770" "" $HWNDPARENT
     GetDlgItem $1 $0 1004
@@ -163,6 +163,8 @@ Section "Uninstall"
   Delete "$LOCALAPPDATA\LEVIATHAN Island\speech\model.bin"
   Delete "$LOCALAPPDATA\LEVIATHAN Island\speech\model.part"
   Delete "$LOCALAPPDATA\LEVIATHAN Island\speech\ru.part"
+  Delete "$LOCALAPPDATA\LEVIATHAN Island\speech\ru4.part"
+  RMDir /r "$LOCALAPPDATA\LEVIATHAN Island\speech\ru4"
   RMDir /r "$LOCALAPPDATA\LEVIATHAN Island\speech\ru"
   RMDir "$LOCALAPPDATA\LEVIATHAN Island\speech"
   Delete "$INSTDIR\${EXE}"

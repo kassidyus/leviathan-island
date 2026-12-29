@@ -1,15 +1,11 @@
 **Что нового**
 
-- В чате можно выбрать, кто отвечает: Groq, OpenRouter, Claude, ChatGPT или DeepSeek. Groq и OpenRouter бесплатные, нужна только регистрация.
-- ChatGPT работает по подписке Plus или Pro: кнопка «Продолжить с ChatGPT», ключ не нужен. Расходуется лимит подписки.
-- Все входы и ключи запоминаются, переключаться можно в любой момент.
-- Если ИИ не ответил, причина видна прямо в чате, а вопрос остаётся в поле ввода.
-- Нагрузка и память видеокарт AMD и Intel. Температура и вентилятор, если их отдаёт драйвер.
+- Новая модель речи GigaAM v4. В проверке на игровых фразах без единой ошибки распознано 61 из 100, у прошлой было 53.
+- Диктовать можно по-русски и по-английски, переключать ничего не нужно.
+- После обновления новая модель (167 МБ) скачается сама в фоне. Пока она качается, работает прошлая.
 
 **What's new**
 
-- Choose who answers in the chat: Groq, OpenRouter, Claude, ChatGPT or DeepSeek. Groq and OpenRouter are free, you only need to sign up.
-- ChatGPT works with a Plus or Pro plan: press «Продолжить с ChatGPT» (Continue with ChatGPT), no key needed. It uses your plan limit.
-- All sign-ins and keys are remembered, so you can switch at any time.
-- If the AI does not answer, the reason is shown in the chat and your question stays in the input field.
-- Load and memory of AMD and Intel graphics cards. Temperature and fan if the driver reports them.
+- New speech model, GigaAM v4. In a test on gaming phrases it got 61 out of 100 fully right, the previous one got 53.
+- Dictate in Russian or English without switching anything.
+- After the update the new model (167 MB) downloads by itself in the background. The previous one keeps working until then.

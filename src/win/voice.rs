@@ -8,9 +8,14 @@ use std::os::windows::process::CommandExt;
 const M: (&str, &str, u64) = ("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin","ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",190_085_487);
 #[cfg(feature = "frames")]
 const M: (&str, &str, u64) = ("https://registry.npmjs.org/typescript/-/typescript-5.4.5.tgz", "154fae77169f04155ac52d521ac59abb07c9be29ea3744732adbf9f14abb2440", 5825770);
-/// Русская модель GigaAM v3 (MIT): адрес, сумма, размер архива.
-const RU: (&str, &str, u64) = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16.tar.bz2", "f9620a0099019c6afcee26525ef9ed3297fa50dd5691c1902af0c948fc1a470b", 170_197_019);
-const RUF: [(&str, u64); 4] = [("encoder.int8.onnx", 224_570_820), ("decoder.onnx", 4_600_132), ("joiner.onnx", 2_712_896), ("tokens.txt", 13_354)];
+/// GigaAM v4 (MIT), русский и английский: адрес, сумма, размер архива.
+const RU: (&str, &str, u64) = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28.tar.bz2", "e4221f872c942dd8b552df3c855eb7a7a01ab11893a0aceae7578bef2b5b2b23", 166_999_918);
+type Files = [(&'static str, u64); 4];
+const RUF: Files = [("encoder.int8.onnx", 240_077_125), ("decoder.onnx", 4_600_143), ("joiner.onnx", 2_712_927), ("tokens.txt", 9_982)];
+/// Прошлая модель, v3. Работает, пока не скачается новая.
+const OLD: Files = [("encoder.int8.onnx", 224_570_820), ("decoder.onnx", 4_600_132), ("joiner.onnx", 2_712_896), ("tokens.txt", 13_354)];
+/// Держим, пока модель читают или меняют.
+static USE: Mutex<()> = Mutex::new(());
 static STOP: AtomicBool = AtomicBool::new(false);
 
 fn dir() -> std::path::PathBuf {
@@ -19,8 +24,34 @@ fn dir() -> std::path::PathBuf {
     d
 }
 pub fn ready(ru: bool) -> bool {
-    let is = |p: std::path::PathBuf, n: u64| std::fs::metadata(p).is_ok_and(|m| m.len() == n);
-    if ru { RUF.iter().all(|f| is(dir().join("ru").join(f.0), f.1)) } else { is(dir().join("model.bin"), M.2) }
+    if ru { model().is_some() } else { std::fs::metadata(dir().join("model.bin")).is_ok_and(|m| m.len() == M.2) }
+}
+fn whole(d: &str, f: &Files) -> Option<std::path::PathBuf> {
+    let d = dir().join(d);
+    f.iter().all(|f| std::fs::metadata(d.join(f.0)).is_ok_and(|m| m.len() == f.1)).then_some(d)
+}
+/// Папка лучшей из скачанных моделей.
+fn model() -> Option<std::path::PathBuf> {
+    whole("ru4", &RUF).or_else(|| whole("ru", &OLD))
+}
+/// После обновления острова: тихо меняем прошлую модель на новую, диктовка при этом работает.
+pub fn renew(sh: Shared) {
+    let have = whole("ru4", &RUF).is_some();
+    if !have && whole("ru", &OLD).is_none() {
+        return;
+    }
+    std::thread::spawn(move || {
+        if !have {
+            sh.wait(20_000);
+            if let Err(e) = fetch(true, |_| {}) {
+                return log(&format!("Новая модель речи: {e}. Пока работает прошлая"));
+            }
+            log("Новая модель речи на месте");
+        }
+        let _g = USE.lock();
+        let _ = std::fs::remove_dir_all(dir().join("ru"));
+        let _ = std::fs::remove_file(dir().join("ru.part"));
+    });
 }
 fn fetch(ru: bool, mut progress: impl FnMut(u8)) -> Result<(), String> {
     if !ru {
@@ -28,18 +59,18 @@ fn fetch(ru: bool, mut progress: impl FnMut(u8)) -> Result<(), String> {
         net::download(M.0, &part, M.2, M.1, progress)?;
         return std::fs::rename(&part, dir().join("model.bin")).map_err(|e| e.to_string());
     }
-    let part = dir().join("ru.part");
+    let part = dir().join("ru4.part");
     net::download(RU.0, &part, RU.2, RU.1, |p| progress(p.min(99)))?;
     progress(100);
     let r = unpack(&part);
     let _ = std::fs::remove_file(&part);
     r?;
-    if ready(true) { Ok(()) } else { Err("Модель распаковалась не полностью".into()) }
+    if whole("ru4", &RUF).is_some() { Ok(()) } else { Err("Модель распаковалась не полностью".into()) }
 }
 /// Из архива берём только четыре нужных файла, пути из него не используем.
 fn unpack(a: &std::path::Path) -> Result<(), String> {
     let e = |x: std::io::Error| format!("Модель не распаковалась: {x}");
-    let d = dir().join("ru");
+    let d = dir().join("ru4");
     std::fs::create_dir_all(&d).map_err(e)?;
     let f = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(a).map_err(e)?);
     let mut t = tar::Archive::new(bzip2::read::BzDecoder::new(f));
@@ -72,11 +103,11 @@ pub fn get(sh: Shared) {
 }
 /// Вызывает установщик: двигает его полосу и подпись. true — модель на месте.
 pub fn get_for_setup(bar: isize, text: isize) -> bool {
-    if ready(true) {
+    if whole("ru4", &RUF).is_some() {
         return true;
     }
     let show = |p: u8| unsafe {
-        let t = w(&if p >= 100 { "Распаковываю модель речи".to_string() } else { format!("Скачиваю модель речи: {p}% из 170 МБ") });
+        let t = w(&if p >= 100 { "Распаковываю модель речи".to_string() } else { format!("Скачиваю модель речи: {p}% из 167 МБ") });
         let _ = SendMessageTimeoutW(HWND(text as _), WM_SETTEXT, WPARAM(0), LPARAM(t.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, None);
         // полоса NSIS идёт до 30000, начало занято файлами программы
         let _ = SendMessageTimeoutW(HWND(bar as _), 0x402, WPARAM(3000 + p as usize * 260), LPARAM(0), SMTO_ABORTIFHUNG, 500, None);
@@ -143,9 +174,10 @@ fn tool(n: &str) -> Result<std::path::PathBuf, String> {
 fn threads() -> String {
     std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8)).to_string()
 }
-/// Русская речь: sherpa-onnx и GigaAM. Длинную запись отдаём кусками.
+/// Русская и английская речь: sherpa-onnx и GigaAM. Длинную запись отдаём кусками.
 fn hear_ru(s: &[i16]) -> Result<(String, String), String> {
-    let d = dir().join("ru");
+    let _g = USE.lock();
+    let d = model().ok_or("Модель речи не скачана")?;
     let exe = tool("sherpa.exe")?;
     let mut names = vec![];
     for (i, p) in split(s).into_iter().enumerate() {
@@ -165,7 +197,7 @@ fn hear_ru(s: &[i16]) -> Result<(String, String), String> {
         return Err(format!("Распознавание не запустилось: {}", o.status));
     }
     let t = parse_ru(&o.stdout);
-    if t.is_empty() { Err("Не разобрал ни слова".into()) } else { Ok((t, "ru".into())) }
+    if t.is_empty() { Err("Не разобрал ни слова".into()) } else { { let l = tongue(&t).into(); Ok((t, l)) } }
 }
 pub fn parse_ru(o: &[u8]) -> String {
     let t = String::from_utf8_lossy(o);

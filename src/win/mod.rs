@@ -326,6 +326,8 @@ pub fn main(a: &[String]) {
     // обновились со старой версии, где голос уже был включён: докачиваем русскую модель сами
     if sh.with_quiet(|m| m.cfg.ru) && !voice::ready(true) && voice::ready(false) {
         voice::get(sh.clone());
+    } else {
+        voice::renew(sh.clone());
     }
     let s = sh.clone(); go("vpn", Box::new(move || vpn_watch(s)));
     let (s, t, a2) = (sh.clone(), token.clone(), ans.clone()); go("claude", Box::new(move || net::hooks(s, t, a2)));
