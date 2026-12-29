@@ -1,0 +1,22 @@
+name: model-test
+on: push
+jobs:
+  b:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        m: ["unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-Q4_K_M.gguf","unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf","unsloth/Qwen3.5-2B-GGUF/Qwen3.5-2B-Q4_K_M.gguf","unsloth/gemma-4-E2B-it-GGUF/gemma-4-E2B-it-UD-Q2_K_XL.gguf"]
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          set -e
+          cd bench
+          for k in cpu vulkan; do curl -fsSL --retry 5 -o $k.zip https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-$k-x64.zip; mkdir $k; unzip -q $k.zip -d $k; sha256sum $k.zip; done
+          ls -l vulkan | awk '{print $5,$9}'
+          M="${{ matrix.m }}"; R=$(dirname $M); F=$(basename $M)
+          curl -fsSL --retry 5 -w "скачано %{size_download} за %{time_total}\n" -o $F https://huggingface.co/$R/resolve/main/$F
+          sha256sum $F; curl -s https://huggingface.co/api/models/$R | head -c 300; echo
+          python b.py $F cpu
