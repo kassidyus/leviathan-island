@@ -20,6 +20,9 @@ jobs:
         run: |
           cargo build --release --locked
           cargo build --release --locked --features frames --target-dir test
+      - name: Распознаватель речи
+        shell: bash
+        run: bash tools/get-speech.sh
       - name: Установщик
         shell: pwsh
         run: |
@@ -44,13 +47,11 @@ jobs:
           $d = "$env:LOCALAPPDATA\Programs\LEVIATHAN Island"
           $p = Start-Process "$d\LEVIATHAN-Island.exe" "--get-model 0 0" -Wait -PassThru
           "Скачивание модели, код $($p.ExitCode)"
-          Import-Module "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"; refreshenv | Out-Null
-          Invoke-WebRequest https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.6/samples/jfk.mp3 -OutFile jfk.mp3
-          ffmpeg -v error -y -i jfk.mp3 -ar 16000 -ac 1 in.wav
-          $t = Measure-Command { & "$d\whisper.exe" -m "$env:LOCALAPPDATA\LEVIATHAN Island\speech\model.bin" -f in.wav -l auto -nt -np -oj -of out 2>$null }
-          "Распознавание: $([math]::Round($t.TotalSeconds,1)) с"
-          Get-Content out.json -Encoding utf8 | Select-String '"language"|"text"'
-          if ($p.ExitCode -ne 0) { exit 1 }
+          Copy-Item assets\sherpa.exe, assets\onnxruntime.dll test\release\
+          $r = Start-Process test\release\LEVIATHAN-Island.exe "--hear tools\speech-test.wav" -Wait -PassThru
+          $l = Get-Content "$env:LOCALAPPDATA\LEVIATHAN Island\log.txt" -Encoding utf8 | Select-String 'проба речи'
+          $l
+          if ($p.ExitCode -ne 0 -or @($l | Select-String 'Лукоморья').Count -ne 2) { exit 1 }
       - name: Запись экрана, повтор, склейка
         if: always()
         timeout-minutes: 8

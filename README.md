@@ -35,7 +35,7 @@
 
 1. Скачай `LEVIATHAN-Island-Setup.exe` со страницы [Releases](../../releases/latest).
 2. Запусти. Если Windows пишет «Неизвестный издатель», сначала [проверь файл](#скачать-и-проверить), потом нажми «Подробнее» → «Выполнить в любом случае». У программы нет платной цифровой подписи.
-3. Отметь, что поставить. Модель речи для перевода (190 МБ) скачается сама. Датчик температуры и VPN по желанию, для них Windows может спросить права администратора.
+3. Отметь, что поставить. Модель русской речи для перевода (170 МБ) скачается сама. Датчик температуры и VPN по желанию, для них Windows может спросить права администратора.
 
 ### Первые шаги
 
@@ -58,6 +58,10 @@
 1. На вкладке «Перевод» выбери язык.
 2. Нажми Ctrl+Shift+F8, скажи фразу, нажми ещё раз.
 3. Перевод уже скопирован, вставляй его через Ctrl+V.
+
+Русскую речь распознаёт отдельная модель GigaAM, она точнее на разговорных фразах. Говоришь на другом языке: нажми «Речь: русская», и остров переключится на Whisper, он определяет язык сам. Модель для него (190 МБ) скачивается отдельно.
+
+**Микрофон** выбирается там же, над полем «Ты сказал». Если тебя плохо слышно или слишком громко, остров напишет об этом прямо во время записи.
 
 ![Вкладка перевода](docs/translate.png)
 
@@ -91,6 +95,7 @@
 
 ## Ограничения
 
+- Игровой сленг распознаётся лучше, чем раньше, но не идеально. Слова можно поправить руками и нажать «Перевести».
 - Видеокарта показывается только NVIDIA.
 - Повтор и запись в 60 и 120 кадров требуют захвата через видеокарту. Без него запись идёт до 30 кадров, а повтор недоступен.
 - Cloudflare WARP не даёт выбрать страну и может не работать там, где его блокируют.
@@ -192,7 +197,7 @@ makensis /INPUTCHARSET UTF8 installer\island.nsi
 
 1. Download `LEVIATHAN-Island-Setup.exe` from [Releases](../../releases/latest).
 2. Run it. If Windows warns about an unknown publisher, [verify the file](#download-and-verify) first, then click "More info" → "Run anyway". The program has no paid code-signing certificate.
-3. Choose what to install. The speech model for translation (190 MB) downloads by itself. The temperature sensor and VPN are optional, and Windows may ask for administrator rights for them.
+3. Choose what to install. The Russian speech model for translation (170 MB) downloads by itself. The temperature sensor and VPN are optional, and Windows may ask for administrator rights for them.
 
 ### First steps
 
@@ -215,6 +220,10 @@ Videos and screenshots are saved to `Pictures\LEVIATHAN Island`.
 1. Pick a language on the Translation tab.
 2. Press Ctrl+Shift+F8, say a phrase, press it again.
 3. The translation is already copied, paste it with Ctrl+V.
+
+Russian speech is recognised by a separate model, GigaAM, which is more accurate on casual phrases. If you speak another language, click «Речь: русская» (speech: Russian) and the island switches to Whisper, which detects the language itself. Its model (190 MB) is downloaded separately.
+
+**The microphone** is chosen in the same place, above the «Ты сказал» field. If you are too quiet or too loud, the island tells you while you are recording.
 
 ### DeepL and Claude keys
 
@@ -246,6 +255,7 @@ The island finds new versions by itself, and you can update in Settings. Remove 
 
 ## Limitations
 
+- Gaming slang is recognised better than before but not perfectly. You can fix the text by hand and click «Перевести» (translate).
 - Only NVIDIA graphics cards are shown.
 - Replay and recording at 60 and 120 fps need screen capture through the graphics card. Without it, recording runs at up to 30 fps and replay is unavailable.
 - Cloudflare WARP does not let you choose a country and may not work where it is blocked.

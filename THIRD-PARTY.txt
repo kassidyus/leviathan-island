@@ -2,12 +2,16 @@ LEVIATHAN Island использует:
 
 - whisper.cpp и ggml, MIT, (c) The ggml authors, https://github.com/ggml-org/whisper.cpp
   Модель речи Whisper small (OpenAI, MIT) скачивается отдельно.
+- GigaAM v3, распознавание русской речи, MIT, (c) 2024 GigaChat Team,
+  https://github.com/salute-developers/GigaAM (модель скачивается отдельно)
+- sherpa-onnx, Apache-2.0, (c) The k2-fsa / Next-gen Kaldi authors, https://github.com/k2-fsa/sherpa-onnx
+- ONNX Runtime, MIT, (c) Microsoft Corporation, https://github.com/microsoft/onnxruntime
 - Модули PawnIO IntelMSR.bin и AMDFamily17.bin, LGPL-2.1, (c) namazso,
   https://github.com/namazso/PawnIO.Modules (без изменений)
 - Шрифты Sofia Sans Condensed и Sofia Sans Extra Condensed, SIL Open Font License 1.1,
   (c) The Sofia Sans Project Authors, https://github.com/lettersoup/Sofia-Sans
 - Библиотеки Rust: tiny-skia (BSD-3-Clause), ab_glyph (Apache-2.0), serde, serde_json, image,
-  windows (MIT или Apache-2.0), rqrr (MIT или Apache-2.0)
+  windows, tar, bzip2 (MIT или Apache-2.0), rqrr (MIT или Apache-2.0)
 
 Погода: Open-Meteo.com (CC BY 4.0). Слова песен: LRCLIB. Перевод: DeepL, Claude или MyMemory.
 

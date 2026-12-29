@@ -67,6 +67,12 @@ pub fn run(sh: Shared, rx: Receiver<Act>) {
         loop {
             let act = rx.recv_timeout(Duration::from_millis(if sh.open() { 500 } else { 2000 })).ok();
             let quiet = act.is_none();
+            if sh.open() || n == 0 {
+                if let Ok(c) = en.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) {
+                    let l: Vec<_> = (0..c.GetCount().unwrap_or(0)).filter_map(|i| c.Item(i).ok()).map(|d| (id(&d), name(&d))).collect();
+                    if sh.with_quiet(|m| m.mics != l) { sh.with(|m| m.mics = l) }
+                }
+            }
             let Ok(d) = en.GetDefaultAudioEndpoint(eRender, eMultimedia) else { continue };
             let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) else { continue };
             let z = std::ptr::null();

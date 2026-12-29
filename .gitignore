@@ -6,3 +6,5 @@ d/
 !docs/*.png
 *.log
 installer/*.exe
+assets/sherpa.exe
+assets/onnxruntime.dll

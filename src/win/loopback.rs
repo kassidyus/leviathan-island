@@ -77,11 +77,53 @@ impl Drop for Mixer {
         self.stop.store(true, Ordering::SeqCst);
     }
 }
+/// Выбранный микрофон; пусто — тот, что в Windows по умолчанию.
+pub static MIC: Mutex<String> = Mutex::new(String::new());
+pub unsafe fn mic(en: &IMMDeviceEnumerator) -> windows::core::Result<IMMDevice> {
+    let id = MIC.lock().unwrap().clone();
+    if !id.is_empty() {
+        match en.GetDevice(windows::core::PCWSTR(w(&id).as_ptr())) {
+            Ok(d) if d.GetState().is_ok_and(|s| s == DEVICE_STATE_ACTIVE) => return Ok(d),
+            _ => log("Выбранный микрофон не подключён, беру обычный"),
+        }
+    }
+    en.GetDefaultAudioEndpoint(eCapture, eConsole)
+}
+/// Микрофон для речи: 16 кГц, моно. f получает звук кусками, false — хватит.
+pub fn listen(mut f: impl FnMut(&[i16]) -> bool) -> windows::core::Result<()> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let c: IAudioClient = mic(&en)?.Activate(CLSCTX_ALL, None)?;
+        let wf = WAVEFORMATEX { wFormatTag: 1, nChannels: 1, nSamplesPerSec: 16000, nAvgBytesPerSec: 32000, nBlockAlign: 2, wBitsPerSample: 16, cbSize: 0 };
+        c.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 5_000_000, 0, &wf, None)?;
+        let r: IAudioCaptureClient = c.GetService()?;
+        c.Start()?;
+        loop {
+            std::thread::sleep(Duration::from_millis(10));
+            let mut got = vec![];
+            while r.GetNextPacketSize()? > 0 {
+                let (mut p, mut n, mut fl) = (std::ptr::null_mut(), 0u32, 0u32);
+                r.GetBuffer(&mut p, &mut n, &mut fl, None, None)?;
+                if fl & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
+                    got.resize(got.len() + n as usize, 0);
+                } else {
+                    got.extend_from_slice(std::slice::from_raw_parts(p as *const i16, n as usize));
+                }
+                r.ReleaseBuffer(n)?;
+            }
+            if !f(&got) {
+                break;
+            }
+        }
+        c.Stop()
+    }
+}
 fn capture(loopback: bool, out: &Mutex<Src>, stop: &AtomicBool, ready: &Sender<bool>) -> windows::core::Result<()> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let d = en.GetDefaultAudioEndpoint(if loopback { eRender } else { eCapture }, eConsole)?;
+        let d = if loopback { en.GetDefaultAudioEndpoint(eRender, eConsole)? } else { mic(&en)? };
         let c: IAudioClient = d.Activate(CLSCTX_ALL, None)?;
         let f = WAVEFORMATEX { wFormatTag: 1, nChannels: 2, nSamplesPerSec: RATE as u32, nAvgBytesPerSec: RATE as u32 * 4, nBlockAlign: 4, wBitsPerSample: 16, cbSize: 0 };
         let fl = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY | if loopback { AUDCLNT_STREAMFLAGS_LOOPBACK } else { 0 };

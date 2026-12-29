@@ -15,6 +15,9 @@ jobs:
         run: |
           test "v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" = "$GITHUB_REF_NAME"
           RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked
+      - name: Распознаватель речи
+        shell: bash
+        run: bash tools/get-speech.sh
       - name: Установщик
         shell: pwsh
         run: |

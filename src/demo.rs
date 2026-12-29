@@ -54,6 +54,20 @@ pub fn run(dir: &str) {
         for _ in 0..1 { u.scroll.remove("lyr"); }
         shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/tab{i}.png"));
     }
+    u.tab = 4;
+    m.mics = vec![("a".into(), "USB Microphone".into()), ("b".into(), "HD Webcam".into())];
+    m.cfg.mic_dev = "a".into();
+    m.cfg.mic_name = "USB Microphone".into();
+    u.mics = true;
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/mic1.png"));
+    u.mics = false;
+    m.voice = Voice::Rec(995.0);
+    m.level = 0.12;
+    m.loud = Loud::Quiet;
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/mic2.png"));
+    m.voice = Voice::Idle;
+    m.loud = Loud::Fine;
+    m.cfg.mic_dev.clear();
     u.tab = 8;
     u.scroll.insert("set", 790.0);
     shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/set2.png"));
@@ -80,6 +94,12 @@ pub fn run(dir: &str) {
     p(&mut m, "music", &mut u);
     m.media = None;
     p(&mut m, "idle", &mut u);
+    m.voice = Voice::Rec(998.0);
+    m.level = 0.1;
+    m.loud = Loud::Quiet;
+    p(&mut m, "quiet", &mut u);
+    m.voice = Voice::Idle;
+    m.loud = Loud::Fine;
     m.toast("copy", "Текст с экрана скопирован", Some(true));
     p(&mut m, "toast", &mut u);
     m.rec = Some((960.0, false));

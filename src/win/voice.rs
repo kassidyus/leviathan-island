@@ -3,16 +3,14 @@ use super::*;
 use crate::model::*;
 use serde_json::Value;
 use std::os::windows::process::CommandExt;
-use windows::Win32::Media::Audio::*;
-use windows::Win32::Media::MMSYSERR_NOERROR;
 
 #[cfg(not(feature = "frames"))]
 const M: (&str, &str, u64) = ("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin","ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",190_085_487);
 #[cfg(feature = "frames")]
 const M: (&str, &str, u64) = ("https://registry.npmjs.org/typescript/-/typescript-5.4.5.tgz", "154fae77169f04155ac52d521ac59abb07c9be29ea3744732adbf9f14abb2440", 5825770);
-const URL: &str = M.0;
-const SHA: &str = M.1;
-const SIZE: u64 = M.2;
+/// Русская модель GigaAM v3 (MIT): адрес, сумма, размер архива.
+const RU: (&str, &str, u64) = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16.tar.bz2", "f9620a0099019c6afcee26525ef9ed3297fa50dd5691c1902af0c948fc1a470b", 170_197_019);
+const RUF: [(&str, u64); 4] = [("encoder.int8.onnx", 224_570_820), ("decoder.onnx", 4_600_132), ("joiner.onnx", 2_712_896), ("tokens.txt", 13_354)];
 static STOP: AtomicBool = AtomicBool::new(false);
 
 fn dir() -> std::path::PathBuf {
@@ -20,21 +18,51 @@ fn dir() -> std::path::PathBuf {
     let _ = std::fs::create_dir_all(&d);
     d
 }
-pub fn ready() -> bool {
-    std::fs::metadata(dir().join("model.bin")).is_ok_and(|m| m.len() == SIZE)
+pub fn ready(ru: bool) -> bool {
+    let is = |p: std::path::PathBuf, n: u64| std::fs::metadata(p).is_ok_and(|m| m.len() == n);
+    if ru { RUF.iter().all(|f| is(dir().join("ru").join(f.0), f.1)) } else { is(dir().join("model.bin"), M.2) }
 }
-fn fetch(progress: impl FnMut(u8)) -> Result<(), String> {
-    let part = dir().join("model.part");
-    net::download(URL, &part, SIZE, SHA, progress)?;
-    std::fs::rename(&part, dir().join("model.bin")).map_err(|e| e.to_string())
+fn fetch(ru: bool, mut progress: impl FnMut(u8)) -> Result<(), String> {
+    if !ru {
+        let part = dir().join("model.part");
+        net::download(M.0, &part, M.2, M.1, progress)?;
+        return std::fs::rename(&part, dir().join("model.bin")).map_err(|e| e.to_string());
+    }
+    let part = dir().join("ru.part");
+    net::download(RU.0, &part, RU.2, RU.1, |p| progress(p.min(99)))?;
+    progress(100);
+    let r = unpack(&part);
+    let _ = std::fs::remove_file(&part);
+    r?;
+    if ready(true) { Ok(()) } else { Err("Модель распаковалась не полностью".into()) }
+}
+/// Из архива берём только четыре нужных файла, пути из него не используем.
+fn unpack(a: &std::path::Path) -> Result<(), String> {
+    let e = |x: std::io::Error| format!("Модель не распаковалась: {x}");
+    let d = dir().join("ru");
+    std::fs::create_dir_all(&d).map_err(e)?;
+    let f = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(a).map_err(e)?);
+    let mut t = tar::Archive::new(bzip2::read::BzDecoder::new(f));
+    let mut left = RUF.len();
+    for x in t.entries().map_err(e)? {
+        let mut x = x.map_err(e)?;
+        let n = x.path().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_default();
+        let Some(k) = RUF.iter().find(|k| k.0 == n) else { continue };
+        std::io::copy(&mut x, &mut std::fs::File::create(d.join(k.0)).map_err(e)?).map_err(e)?;
+        left -= 1;
+        if left == 0 {
+            break;
+        }
+    }
+    Ok(())
 }
 pub fn get(sh: Shared) {
     std::thread::spawn(move || {
-        sh.with(|m| m.voice = Voice::Load(0));
-        let r = fetch(|p| sh.with(|m| m.voice = Voice::Load(p)));
+        let ru = sh.with(|m| { m.voice = Voice::Load(0); m.cfg.ru });
+        let r = fetch(ru, |p| sh.with(|m| m.voice = Voice::Load(p)));
         sh.with(|m| {
             m.voice = Voice::Idle;
-            m.model = ready();
+            m.model = ready(m.cfg.ru);
             match r {
                 Ok(_) => m.toast("mic", "Можно говорить", Some(true)),
                 Err(e) => { log(&format!("Модель речи: {e}")); m.toast("mic", e, Some(false)) }
@@ -44,66 +72,52 @@ pub fn get(sh: Shared) {
 }
 /// Вызывает установщик: двигает его полосу и подпись. true — модель на месте.
 pub fn get_for_setup(bar: isize, text: isize) -> bool {
-    if ready() {
+    if ready(true) {
         return true;
     }
     let show = |p: u8| unsafe {
-        let t = w(&format!("Скачиваю модель речи: {p}% из 190 МБ"));
+        let t = w(&if p >= 100 { "Распаковываю модель речи".to_string() } else { format!("Скачиваю модель речи: {p}% из 170 МБ") });
         let _ = SendMessageTimeoutW(HWND(text as _), WM_SETTEXT, WPARAM(0), LPARAM(t.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, None);
         // полоса NSIS идёт до 30000, начало занято файлами программы
         let _ = SendMessageTimeoutW(HWND(bar as _), 0x402, WPARAM(3000 + p as usize * 260), LPARAM(0), SMTO_ABORTIFHUNG, 500, None);
     };
     show(0);
-    match fetch(show) {
+    match fetch(true, show) {
         Ok(_) => true,
         Err(e) => { log(&format!("Модель речи при установке: {e}")); false }
     }
 }
-/// Запись с микрофона по умолчанию: 16 кГц, моно.
+/// Запись с выбранного микрофона: 16 кГц, моно.
 fn record(sh: &Shared) -> Result<Vec<i16>, String> {
-    unsafe {
-        let f = WAVEFORMATEX { wFormatTag: 1, nChannels: 1, nSamplesPerSec: 16000, nAvgBytesPerSec: 32000, nBlockAlign: 2, wBitsPerSample: 16, cbSize: 0 };
-        let mut h = HWAVEIN::default();
-        if waveInOpen(Some(&mut h), WAVE_MAPPER, &f, None, None, CALLBACK_NULL) != MMSYSERR_NOERROR {
-            return Err("Микрофон не найден или запрещён в Windows".into());
-        }
-        let sz = size_of::<WAVEHDR>() as u32;
-        let mut data = vec![vec![0i16; 1600]; 6];
-        let mut hd: Vec<WAVEHDR> = data.iter_mut().map(|d| WAVEHDR { lpData: windows::core::PSTR(d.as_mut_ptr() as _), dwBufferLength: 3200, ..Default::default() }).collect();
-        for x in &mut hd {
-            waveInPrepareHeader(h, x, sz);
-            waveInAddBuffer(h, x, sz);
-        }
-        waveInStart(h);
-        let mut out = vec![];
-        let mut i = 0;
-        let t = Instant::now();
-        let mut last = Instant::now();
-        while !STOP.load(Ordering::SeqCst) && t.elapsed().as_secs() < 120 {
-            let x = &raw mut hd[i];
-            if (*x).dwFlags & WHDR_DONE == 0 {
-                if last.elapsed().as_secs() > 3 {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(10));
-                continue;
-            }
+    let mut out: Vec<i16> = vec![];
+    let mut hist: Vec<(f32, f32)> = vec![];
+    let t = Instant::now();
+    let mut last = Instant::now();
+    let r = loopback::listen(|s| {
+        if !s.is_empty() {
             last = Instant::now();
-            let n = (*x).dwBytesRecorded as usize / 2;
-            let s = &data[i][..n];
-            let rms = (s.iter().map(|v| (*v as f32).powi(2)).sum::<f32>() / n.max(1) as f32).sqrt();
             out.extend_from_slice(s);
-            sh.with(|m| m.level = m.level * 0.5 + (rms / 3000.0).min(1.0) * 0.5);
-            waveInAddBuffer(h, x, sz);
-            i = (i + 1) % hd.len();
+            let mut new = false;
+            while (hist.len() + 1) * 1600 <= out.len() {
+                let k = &out[hist.len() * 1600..][..1600];
+                let rms = (k.iter().map(|v| (*v as f32).powi(2)).sum::<f32>() / 1600.0).sqrt();
+                hist.push((rms, k.iter().filter(|v| v.unsigned_abs() > 32500).count() as f32 / 1600.0));
+                new = true;
+            }
+            if new {
+                let (b, l) = (bar(hist[hist.len() - 1].0), loudness(&hist));
+                sh.with(|m| { m.level = m.level * 0.4 + b * 0.6; m.loud = l; });
+            }
         }
-        waveInReset(h);
-        for x in &mut hd {
-            waveInUnprepareHeader(h, x, sz);
+        !STOP.load(Ordering::SeqCst) && t.elapsed().as_secs() < 120 && last.elapsed().as_secs() < 4
+    });
+    if let Err(e) = r {
+        log(&format!("Микрофон: {e}"));
+        if out.is_empty() {
+            return Err(if e.code().0 as u32 == 0x8007_0005 { "Windows не даёт доступ к микрофону, включи его в параметрах" } else { "Микрофон не найден" }.into());
         }
-        waveInClose(h);
-        if out.is_empty() { Err("Микрофон молчит".into()) } else { Ok(out) }
     }
+    if out.is_empty() { Err("Микрофон молчит, выбери другой".into()) } else { Ok(out) }
 }
 fn wav(s: &[i16]) -> Vec<u8> {
     let n = s.len() as u32 * 2;
@@ -121,19 +135,53 @@ fn wav(s: &[i16]) -> Vec<u8> {
     s.iter().for_each(|v| b.extend(v.to_le_bytes()));
     b
 }
+/// Своя папка программы: там лежат распознаватели.
+fn tool(n: &str) -> Result<std::path::PathBuf, String> {
+    let p = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(n);
+    if p.exists() { Ok(p) } else { Err(format!("Нет файла {n}. Переустанови программу")) }
+}
+fn threads() -> String {
+    std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8)).to_string()
+}
+/// Русская речь: sherpa-onnx и GigaAM. Длинную запись отдаём кусками.
+fn hear_ru(s: &[i16]) -> Result<(String, String), String> {
+    let d = dir().join("ru");
+    let exe = tool("sherpa.exe")?;
+    let mut names = vec![];
+    for (i, p) in split(s).into_iter().enumerate() {
+        let mut p = p.to_vec();
+        p.resize(p.len().max(16000), 0);
+        names.push(format!("in{i}.wav"));
+        std::fs::write(d.join(&names[i]), wav(&p)).map_err(|e| e.to_string())?;
+    }
+    let r = std::process::Command::new(&exe).current_dir(&d).args(["--encoder=encoder.int8.onnx", "--decoder=decoder.onnx", "--joiner=joiner.onnx", "--tokens=tokens.txt", "--model-type=nemo_transducer", &format!("--num-threads={}", threads())]).args(&names).creation_flags(0x0800_4000).stdin(std::process::Stdio::null()).output();
+    for n in &names {
+        let _ = std::fs::remove_file(d.join(n));
+    }
+    let o = r.map_err(|e| format!("Распознавание не запустилось: {e}"))?;
+    if !o.status.success() {
+        let e = String::from_utf8_lossy(&o.stderr);
+        log(&format!("sherpa: {}", e.chars().rev().take(300).collect::<Vec<_>>().into_iter().rev().collect::<String>()));
+        return Err(format!("Распознавание не запустилось: {}", o.status));
+    }
+    let t = parse_ru(&o.stdout);
+    if t.is_empty() { Err("Не разобрал ни слова".into()) } else { Ok((t, "ru".into())) }
+}
+pub fn parse_ru(o: &[u8]) -> String {
+    let t = String::from_utf8_lossy(o);
+    let v: Vec<String> = t.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()?["text"].as_str().map(|x| x.trim().to_string())).filter(|x| !x.is_empty()).collect();
+    v.join(" ")
+}
 /// (текст, код языка)
 fn hear(s: &[i16]) -> Result<(String, String), String> {
     let d = dir();
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("whisper.exe");
-    if !exe.exists() {
-        return Err("Нет файла whisper.exe. Переустанови программу".into());
-    }
+    let exe = tool("whisper.exe")?;
     // короткую запись дополняем тишиной: меньше секунды модель не берёт
     let mut s = s.to_vec();
     s.resize(s.len().max(20000), 0);
     std::fs::write(d.join("in.wav"), wav(&s)).map_err(|e| e.to_string())?;
     let _ = std::fs::write(d.join("out.json"), b"");
-    let n = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8)).to_string();
+    let n = threads();
     // имена без кириллицы и рабочая папка: в пути к профилю она бывает
     let r = std::process::Command::new(&exe).current_dir(&d).args(["-m", "model.bin", "-f", "in.wav", "-l", "auto", "-t", &n, "-nt", "-np", "-oj", "-of", "out"]).creation_flags(0x0800_4000).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     let _ = std::fs::remove_file(d.join("in.wav"));
@@ -171,14 +219,21 @@ pub fn toggle(sh: Shared) {
         _ => return,
     }
     STOP.store(false, Ordering::SeqCst);
-    sh.with(|m| { m.voice = Voice::Rec(m.now); m.level = 0.0; });
+    sh.with(|m| { m.voice = Voice::Rec(m.now); m.level = 0.0; m.loud = Loud::Fine; });
     std::thread::spawn(move || {
-        let r = record(&sh).and_then(|s| {
-            sh.with(|m| m.voice = Voice::Hear);
-            if s.len() < 6400 || s.iter().map(|v| v.unsigned_abs()).max() < Some(260) {
-                return Err("Ничего не слышно".into());
+        let r = record(&sh).and_then(|mut s| {
+            let (ru, up) = sh.with(|m| { m.voice = Voice::Hear; (m.cfg.ru, m.cfg.boost) });
+            if s.len() < 6400 {
+                return Err("Слишком коротко, скажи ещё раз".into());
             }
-            hear(&s)
+            if s.iter().map(|v| v.unsigned_abs()).max() < Some(130) {
+                return Err("Ничего не слышно, проверь микрофон".into());
+            }
+            if up {
+                let g = boost(&mut s);
+                if g > 1.0 { log(&format!("Голос тихий, усилен в {g:.1} раза")) }
+            }
+            if ru { hear_ru(&s) } else { hear(&s) }
         });
         match r {
             Ok((t, l)) => {
@@ -219,6 +274,18 @@ fn go(sh: &Shared, t: String, from: &str) {
     });
 }
 
+/// Проверка на сборочном сервере: готовая запись вместо микрофона.
+#[cfg(feature = "frames")]
+pub fn file_test(f: &str) {
+    let b = std::fs::read(f).unwrap_or_default();
+    let s: Vec<i16> = b.get(44..).unwrap_or(&[]).chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+    let long: Vec<i16> = s.iter().copied().cycle().take(s.len() * 4).collect();
+    for (n, s) in [("запись", s), ("длинная", long)] {
+        let t = Instant::now();
+        let r = hear_ru(&s);
+        log(&format!("проба речи, {n} {:.0} с: {:.1} с, {r:?}", s.len() as f32 / 16000.0, t.elapsed().as_secs_f32()));
+    }
+}
 #[cfg(feature = "frames")]
 pub fn selftest() {
     let s: Vec<i16> = (0..48000).map(|i| ((i as f32 * 0.09).sin() * 9000.0) as i16).collect();

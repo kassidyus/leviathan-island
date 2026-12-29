@@ -33,11 +33,15 @@ pub struct Cfg {
     pub fps: u32,
     pub res: u32, // высота кадра, 0 — как на экране
     pub qual: u32,
+    pub ru: bool, // говорят по-русски: своя точная модель; иначе Whisper с автоопределением
+    pub mic_dev: String, // пусто — как в Windows
+    pub mic_name: String,
+    pub boost: bool,
     pub keys: [u32; 7], // порядок как в KEYS, 0 — не назначено
 }
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, keys: KEYS0 }
+        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, keys: KEYS0 }
     }
 }
 
@@ -218,10 +222,62 @@ pub enum Voice {
 }
 pub const LANGS: [(&str, &str, &str); 12] = [("en", "Английский", "English"), ("pl", "Польский", "Polish"), ("ru", "Русский", "Russian"), ("be", "Белорусский", "Belarusian"), ("uk", "Украинский", "Ukrainian"), ("de", "Немецкий", "German"), ("es", "Испанский", "Spanish"), ("fr", "Французский", "French"), ("it", "Итальянский", "Italian"), ("tr", "Турецкий", "Turkish"), ("zh", "Китайский", "Chinese"), ("ja", "Японский", "Japanese")];
 
+/// Как слышно человека.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub enum Loud {
+    #[default]
+    Fine,
+    Quiet,
+    Clip,
+}
+/// Куски по 100 мс: (громкость, доля упёршихся в потолок). Смотрим на последние две с половиной секунды.
+pub fn loudness(h: &[(f32, f32)]) -> Loud {
+    let l = &h[h.len().saturating_sub(25)..];
+    if l.iter().filter(|x| x.1 > 0.01).count() >= 3 {
+        Loud::Clip
+    } else if l.len() >= 25 && l.iter().all(|x| x.0 < 160.0) {
+        Loud::Quiet
+    } else {
+        Loud::Fine
+    }
+}
+/// Показание полоски: от -55 до -15 дБ.
+pub fn bar(rms: f32) -> f32 {
+    ((20.0 * (rms.max(1.0) / 32768.0).log10() + 55.0) / 40.0).clamp(0.0, 1.0)
+}
+/// Тихую запись подтянуть. Громкую не трогаем, шум в пустой записи тоже.
+pub fn boost(s: &mut [i16]) -> f32 {
+    let mut a: Vec<u16> = s.iter().map(|v| v.unsigned_abs()).collect();
+    if a.is_empty() {
+        return 1.0;
+    }
+    let k = a.len() * 199 / 200;
+    let p = *a.select_nth_unstable(k.min(s.len() - 1)).1 as f32;
+    if !(60.0..3000.0).contains(&p) {
+        return 1.0;
+    }
+    let g = (9000.0 / p).min(16.0);
+    s.iter_mut().for_each(|v| *v = (*v as f32 * g).clamp(-32768.0, 32767.0) as i16);
+    g
+}
+/// Длинную запись режем в самых тихих местах: модель рассчитана на куски до 25 секунд.
+pub fn split(s: &[i16]) -> Vec<&[i16]> {
+    const R: usize = 16000;
+    let (mut o, mut s) = (vec![], s);
+    while s.len() > 25 * R {
+        let at = (15 * R..24 * R).step_by(R / 20).min_by_key(|&i| s[i..i + R / 4].iter().map(|v| v.unsigned_abs() as u64).sum::<u64>()).unwrap() + R / 8;
+        o.push(&s[..at]);
+        s = &s[at..];
+    }
+    o.push(s);
+    o
+}
 #[derive(Default)]
 pub struct Model {
     pub voice: Voice,
     pub level: f32,
+    pub loud: Loud,
+    pub mics: Vec<(String, String)>,
     pub model: bool,
     pub said: Option<String>, // новый распознанный текст для поля
     pub trans: String,
@@ -306,6 +362,8 @@ pub enum Act {
     Claude,
     Voice,
     VoiceGet,
+    Mic,
+    Speech,
     Trans(String),
     Answer(u64, Option<bool>),
     Upd,
@@ -365,6 +423,27 @@ mod t {
         assert!(looks_key(1, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"));
         assert!(!looks_key(1, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1fz"));
         assert!(!looks_key(1, &c));
+    }
+    #[test]
+    fn mic() {
+        assert_eq!(loudness(&[(20.0, 0.0); 10]), Loud::Fine); // рано судить
+        assert_eq!(loudness(&[(20.0, 0.0); 30]), Loud::Quiet);
+        let mut h = vec![(20.0, 0.0); 30];
+        h.push((900.0, 0.0));
+        assert_eq!(loudness(&h), Loud::Fine);
+        assert_eq!(loudness(&[(9000.0, 0.05); 4]), Loud::Clip);
+        let mut q: Vec<i16> = (0..16000).map(|i| ((i as f32 * 0.1).sin() * 700.0) as i16).collect();
+        assert!(boost(&mut q) > 10.0 && q.iter().all(|v| v.abs() < 9500));
+        let mut l = vec![8000i16; 100];
+        assert_eq!(boost(&mut l), 1.0);
+        assert_eq!(boost(&mut [3i16; 100]), 1.0);
+        let mut long = vec![3000i16; 16000 * 60];
+        long[16000 * 20..16000 * 20 + 8000].fill(0);
+        let p = split(&long);
+        assert_eq!(p.iter().map(|x| x.len()).sum::<usize>(), long.len());
+        assert!(p.iter().all(|x| x.len() <= 25 * 16000));
+        assert!((16000 * 20..16000 * 20 + 8000).contains(&p[0].len()));
+        assert_eq!(split(&long[..5000]).len(), 1);
     }
     #[test]
     fn combos() {

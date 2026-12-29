@@ -252,6 +252,10 @@ pub fn main(a: &[String]) {
         return rec::livetest(Shared(Arc::new(Inner { m: Mutex::new(Model::default()), hwnd: AtomicIsize::new(0), open: AtomicBool::new(false), hidden: AtomicBool::new(false), cv: Default::default() })));
     }
     #[cfg(feature = "frames")]
+    if let Some(i) = a.iter().position(|x| x == "--hear") {
+        return voice::file_test(&a[i + 1]);
+    }
+    #[cfg(feature = "frames")]
     if has("--selftest") {
         net::selftest();
         loopback::selftest();
@@ -276,8 +280,9 @@ pub fn main(a: &[String]) {
         let _ = std::fs::write(&tp, &t);
         t
     });
-    let mut m = Model { has_key: api_key(&cfg).is_some(), has_deepl: unlock(&cfg.deepl).is_some(), autostart: auto_on(), pawn: sys::pawn(), claude: net::hook_on(), model: voice::ready(), warp: warp::here(), now: unix(), ..Default::default() };
+    let mut m = Model { has_key: api_key(&cfg).is_some(), has_deepl: unlock(&cfg.deepl).is_some(), autostart: auto_on(), pawn: sys::pawn(), claude: net::hook_on(), model: voice::ready(cfg.ru), warp: warp::here(), now: unix(), ..Default::default() };
     m.clips = cfg.pins.iter().map(|p| Clip { text: p.clone(), img: None, dib: None, at: unix() }).collect();
+    *loopback::MIC.lock().unwrap() = cfg.mic_dev.clone();
     m.cfg = cfg;
     m.cfg.sensor = sys::sensor_on();
     let sh = Shared(Arc::new(Inner { m: Mutex::new(m), hwnd: AtomicIsize::new(0), open: AtomicBool::new(false), hidden: AtomicBool::new(false), cv: Default::default() }));
@@ -300,6 +305,10 @@ pub fn main(a: &[String]) {
     let s = sh.clone(); go("плеер", Box::new(move || media::run(s, r2)));
     let s = sh.clone(); go("железо", Box::new(move || sys::run(s)));
     let s = sh.clone(); go("погода", Box::new(move || weather(s, r3)));
+    // обновились со старой версии, где голос уже был включён: докачиваем русскую модель сами
+    if sh.with_quiet(|m| m.cfg.ru) && !voice::ready(true) && voice::ready(false) {
+        voice::get(sh.clone());
+    }
     let s = sh.clone(); go("vpn", Box::new(move || vpn_watch(s)));
     let (s, t, a2) = (sh.clone(), token.clone(), ans.clone()); go("claude", Box::new(move || net::hooks(s, t, a2)));
     let (s, r) = (sh.clone(), rel.clone());
@@ -800,6 +809,8 @@ impl App {
                 if sh.with(|m| m.model) { voice::toggle(sh) } else { self.ui.tab = 4; self.set_open(true) }
             }
             Act::VoiceGet => voice::get(sh),
+            Act::Mic => { *loopback::MIC.lock().unwrap() = sh.with(|m| m.cfg.mic_dev.clone()); rec::changed(); self.save() }
+            Act::Speech => { sh.with(|m| m.model = voice::ready(m.cfg.ru)); self.save() }
             Act::Trans(t) => voice::text(sh, t),
             Act::Save => self.save(),
             Act::Moved => { self.place(); self.save(); }

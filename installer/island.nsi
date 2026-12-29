@@ -84,6 +84,8 @@ Section "Программа" S1
   SetOutPath "$INSTDIR"
   File "/oname=${EXE}" "${BIN}"
   File "..\assets\whisper.exe"
+  File "..\assets\sherpa.exe"
+  File "..\assets\onnxruntime.dll"
   File "..\THIRD-PARTY.txt"
   File "..\LICENSE.txt"
   Delete "$INSTDIR\LICENSES.txt"
@@ -98,7 +100,7 @@ Section "Программа" S1
   WriteRegStr HKCU "${UN}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegDWORD HKCU "${UN}" "NoModify" 1
   WriteRegDWORD HKCU "${UN}" "NoRepair" 1
-  WriteRegDWORD HKCU "${UN}" "EstimatedSize" 9000
+  WriteRegDWORD HKCU "${UN}" "EstimatedSize" 31000
 SectionEnd
 
 ; Тихая установка — это обновление: выбор человека (ярлык, автозапуск) не трогаем.
@@ -114,8 +116,8 @@ Section "Запускать вместе с Windows" S3
   ${EndIf}
 SectionEnd
 
-Section "Модель речи для голосового перевода, 190 МБ" S4
-  AddSize 185631
+Section "Модель русской речи для голосового перевода, 170 МБ" S4
+  AddSize 226462
   ${IfNot} ${Silent}
     FindWindow $0 "#32770" "" $HWNDPARENT
     GetDlgItem $1 $0 1004
@@ -160,9 +162,13 @@ Section "Uninstall"
   ${EndIf}
   Delete "$LOCALAPPDATA\LEVIATHAN Island\speech\model.bin"
   Delete "$LOCALAPPDATA\LEVIATHAN Island\speech\model.part"
+  Delete "$LOCALAPPDATA\LEVIATHAN Island\speech\ru.part"
+  RMDir /r "$LOCALAPPDATA\LEVIATHAN Island\speech\ru"
   RMDir "$LOCALAPPDATA\LEVIATHAN Island\speech"
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\whisper.exe"
+  Delete "$INSTDIR\sherpa.exe"
+  Delete "$INSTDIR\onnxruntime.dll"
   Delete "$INSTDIR\LICENSES.txt"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY.txt"

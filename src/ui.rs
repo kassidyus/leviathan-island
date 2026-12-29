@@ -70,6 +70,7 @@ pub struct Ui {
     pub note: usize,
     pub sel: usize,
     pub devs: bool,
+    pub mics: bool,
     pub week: bool,
     pub submit: Option<&'static str>,
     pub blink: f32,
@@ -78,7 +79,7 @@ pub struct Ui {
 }
 impl Default for Ui {
     fn default() -> Self {
-        Ui { open: false, pin: false, tab: 0, m: (-1.0, -1.0), down: false, press: false, click: false, wheel: 0.0, drag: None, focus: None, edits: HashMap::new(), scroll: HashMap::new(), acts: vec![], w: 190.0, h: 34.0, v: (0.0, 0.0), grow: 0.0, hand: false, note: 0, sel: 0, devs: false, week: false, submit: None, blink: 1.0, bind: 0, bind_msg: String::new() }
+        Ui { open: false, pin: false, tab: 0, m: (-1.0, -1.0), down: false, press: false, click: false, wheel: 0.0, drag: None, focus: None, edits: HashMap::new(), scroll: HashMap::new(), acts: vec![], w: 190.0, h: 34.0, v: (0.0, 0.0), grow: 0.0, hand: false, note: 0, sel: 0, devs: false, mics: false, week: false, submit: None, blink: 1.0, bind: 0, bind_msg: String::new() }
     }
 }
 impl Ui {
@@ -148,7 +149,7 @@ impl Ui {
             return (236.0, h);
         }
         if m.voice != Voice::Idle && !matches!(m.voice, Voice::Load(_)) {
-            return (212.0, h);
+            return (if m.loud == Loud::Fine { 212.0 } else { 266.0 }, h);
         }
         if let Some(t) = &m.toast {
             return ((tw(F::Bold, 16.0, &t.text) + 72.0).clamp(150.0, 520.0), h);
@@ -377,11 +378,11 @@ impl Cx<'_, '_> {
         if v != Voice::Idle && !matches!(v, Voice::Load(_)) {
             let rec = matches!(v, Voice::Rec(_));
             self.c.icon("mic", 20.0, h / 2.0 - 9.0, 18.0, if rec { RED } else { FOG }, 1.0);
-            self.c.text(46.0, by, F::Bold, 16.0, BONE, match v { Voice::Rec(_) => "Говори", Voice::Hear => "Распознаю", _ => "Перевожу" });
+            self.c.text(46.0, by, F::Bold, 16.0, BONE, match v { Voice::Rec(_) => ["Говори", "Плохо слышно", "Слишком громко"][self.m.loud as usize], Voice::Hear => "Распознаю", _ => "Перевожу" });
             for i in 0..12 {
                 let p = (self.m.now * 9.0 + i as f64 * 0.9).sin().abs() as f32;
                 let bh = 3.0 + 16.0 * if rec { self.m.level.min(1.0) } else { 0.35 } * (0.35 + 0.65 * p);
-                self.c.rect(r(w - 82.0 + i as f32 * 5.0, h / 2.0 - bh / 2.0, 3.0, bh), if rec { BONE } else { DIM }, 1.0);
+                self.c.rect(r(w - 82.0 + i as f32 * 5.0, h / 2.0 - bh / 2.0, 3.0, bh), if rec && self.m.loud != Loud::Fine { RED } else if rec { BONE } else { DIM }, 1.0);
             }
             return;
         }
@@ -478,6 +479,7 @@ impl Cx<'_, '_> {
                 self.u.tab = i;
                 self.u.focus = None;
                 self.u.devs = false;
+                self.u.mics = false;
             }
             y += 42.0;
         }
@@ -592,6 +594,7 @@ impl Cx<'_, '_> {
                 self.act(Act::Dev(id.clone()));
                 self.m.sound.dev = n.clone();
                 self.u.devs = false;
+                self.u.mics = false;
             }
         }
         if self.u.click && !q.has(self.mp()) {
@@ -1048,6 +1051,38 @@ impl Cx<'_, '_> {
         let bh = q.b() - 46.0 - y - 30.0;
         self.head(q.x, y + 20.0, "Ты сказал");
         self.head(q.x + cw + 16.0, y + 20.0, "Перевод");
+        // язык речи и микрофон
+        let free = self.m.voice == Voice::Idle;
+        let k = r(q.x + cw - 118.0, y - 2.0, 118.0, 27.0);
+        let h = self.hot(k);
+        self.c.cut(k, 6.0, if h { LIFT } else { HULL }, 1.0);
+        let t = if self.m.cfg.ru { "Речь: русская" } else { "Речь: другая" };
+        let tw = self.c.tw(F::Bold, 15.0, t);
+        self.c.text(k.x + (k.w - tw) / 2.0, k.y + 18.5, F::Bold, 15.0, BONE, t);
+        if self.hit(k) && free {
+            self.m.cfg.ru = !self.m.cfg.ru;
+            self.act(Act::Speech);
+        }
+        let mk = r(k.x - 130.0, k.y, 124.0, 27.0);
+        let h = self.hot(mk);
+        self.c.cut(mk, 6.0, if h { LIFT } else { HULL }, 1.0);
+        let t = if self.m.cfg.mic_dev.is_empty() { "Микрофон".to_string() } else { self.m.cfg.mic_name.clone() };
+        let t = self.c.fit(F::Text, 15.0, &t, mk.w - 32.0);
+        self.c.text(mk.x + 10.0, mk.y + 18.5, F::Text, 15.0, BONE, &t);
+        self.c.icon("chev", mk.right() - 20.0, mk.y + 7.0, 13.0, FOG, 1.0);
+        if self.hit(mk) && free {
+            self.u.mics = !self.u.mics;
+            self.u.click = false;
+        }
+        // список ловит щелчок раньше, чем поля под ним
+        let list = r(mk.x - 60.0, mk.b() + 4.0, 268.0, 12.0 + 32.0 * (1 + self.m.mics.len()) as f32);
+        let pick = self.u.mics && self.u.click;
+        if self.u.mics && (self.u.click || self.u.press) && list.has(self.mp()) {
+            self.u.press = false;
+        }
+        if pick {
+            self.u.click = false;
+        }
         let (ka, kb) = (r(q.x, y + 30.0, cw, bh), r(q.x + cw + 16.0, y + 30.0, cw, bh));
         let said = self.area("said", "sa", ka, "Надиктуй или напиши сюда").s;
         self.c.cut(kb, 13.0, HULL, 1.0);
@@ -1093,7 +1128,7 @@ impl Cx<'_, '_> {
         let y = q.b() - 40.0;
         let v = self.m.voice;
         if !self.m.model {
-            let (t, on) = match v { Voice::Load(p) => (format!("Скачиваю модель речи: {p}%"), true), _ => ("Скачать модель речи, 190 МБ".to_string(), false) };
+            let (t, on) = match v { Voice::Load(p) => (if p >= 100 { "Распаковываю модель".into() } else { format!("Скачиваю модель речи: {p}%") }, true), _ => (format!("Скачать модель речи, {} МБ", if self.m.cfg.ru { 170 } else { 190 }), false) };
             if self.btn(r(q.x, y, 280.0, 40.0), if on { "" } else { "down" }, &t, !on) && !on {
                 self.act(Act::VoiceGet);
             }
@@ -1114,8 +1149,10 @@ impl Cx<'_, '_> {
                 for i in 0..22 {
                     let p = (self.m.now * 9.0 + i as f64 * 0.9).sin().abs() as f32;
                     let h = 3.0 + 28.0 * l.min(1.0) * (0.35 + 0.65 * p);
-                    self.c.rect(r(k.right() + 16.0 + i as f32 * 6.0, k.y + 20.0 - h / 2.0, 3.0, h), BONE, 1.0);
+                    self.c.rect(r(k.right() + 16.0 + i as f32 * 6.0, k.y + 20.0 - h / 2.0, 3.0, h), if self.m.loud == Loud::Fine { BONE } else { RED }, 1.0);
                 }
+                let t = ["", "Плохо слышно, ближе к микрофону", "Слишком громко, отодвинься"][self.m.loud as usize];
+                self.c.text(q.x + 16.0, y - 24.0, F::Bold, 16.0, RED, t);
             } else {
                 if self.btn(k, ic, &t, v == Voice::Idle) && v == Voice::Idle {
                     self.act(Act::Voice);
@@ -1128,6 +1165,35 @@ impl Cx<'_, '_> {
         }
         if self.btn(r(kb.right() - 150.0, y, 150.0, 40.0), "copy", "Скопировать", false) && !t.is_empty() {
             self.act(Act::Copy(t));
+        }
+        if self.u.mics {
+            self.miclist(list, pick);
+        }
+    }
+    fn miclist(&mut self, q: R, pick: bool) {
+        self.c.cut(q, 9.0, LIFT, 1.0);
+        self.c.cut_line(q, 9.0, DIM, 1.0);
+        let mut v = vec![(String::new(), "Как в Windows".to_string())];
+        v.extend(self.m.mics.iter().cloned());
+        for (i, (id, n)) in v.into_iter().enumerate() {
+            let l = r(q.x + 6.0, q.y + 6.0 + 32.0 * i as f32, q.w - 12.0, 32.0);
+            let h = self.hot(l);
+            if h {
+                self.c.cut(l, 6.0, SEAM, 1.0);
+            }
+            if id == self.m.cfg.mic_dev {
+                self.gem(l.x + 12.0, l.y + 16.0, 4.0, OK);
+            }
+            let t = self.c.fit(F::Text, 16.0, &n, l.w - 34.0);
+            self.c.text(l.x + 24.0, l.y + 21.5, F::Text, 16.0, BONE, &t);
+            if pick && h {
+                self.m.cfg.mic_dev = id;
+                self.m.cfg.mic_name = n;
+                self.act(Act::Mic);
+            }
+        }
+        if pick {
+            self.u.mics = false;
         }
     }
 
@@ -1419,6 +1485,9 @@ impl Cx<'_, '_> {
             let d = if wait == Some(i) && !self.u.bind_msg.is_empty() { self.u.bind_msg.clone() } else if self.m.key_bad[i] && wait.is_none() { "Занято другой программой, выбери другое".into() } else { d.to_string() };
             rows.push((t, d, Err(if wait == Some(i) { "Набери сочетание" } else { &names[i] })));
         }
+        let mic = if cfg.mic_dev.is_empty() { "Как в Windows".to_string() } else { cfg.mic_name.clone() };
+        rows.push(("Микрофон", "Для перевода и записи экрана".into(), Err(&mic)));
+        rows.push(("Подтягивать тихий голос", "Если говоришь негромко, усилит запись перед распознаванием".into(), Ok(cfg.boost)));
         rows.push(("LEVIATHAN Island", format!("Версия {VERSION}"), Err("Выйти")));
         let rh = 60.0;
         let s = self.scroll("set", l, rows.len() as f32 * rh);
@@ -1430,7 +1499,7 @@ impl Cx<'_, '_> {
             }
             self.c.text(k.x, k.y + 26.0, F::Bold, 19.0, BONE, t);
             let key = (21..28).contains(&i);
-            let bw = if key { 180.0 } else { 116.0 };
+            let bw = if key || i == 28 { 180.0 } else { 116.0 };
             let bad = key && (wait == Some(i - 21) && !self.u.bind_msg.is_empty() || self.m.key_bad[i - 21] && wait.is_none());
             let dt = self.c.fit(F::Text, 16.0, d, k.w - bw - 24.0);
             self.c.text(k.x, k.y + 46.0, F::Text, 16.0, if bad { RED } else { FOG }, &dt);
@@ -1491,6 +1560,15 @@ impl Cx<'_, '_> {
                     self.u.bind_msg.clear();
                     continue;
                 }
+                28 => {
+                    // по кругу: как в Windows, потом все найденные
+                    let ids = &self.m.mics;
+                    let at = ids.iter().position(|x| x.0 == g.mic_dev);
+                    let n = match at { None if g.mic_dev.is_empty() => 0, None => ids.len(), Some(i) => i + 1 };
+                    (g.mic_dev, g.mic_name) = ids.get(n).cloned().unwrap_or_default();
+                    Act::Mic
+                }
+                29 => { g.boost = !g.boost; Act::Save }
                 _ => Act::Quit,
             };
             self.act(a);
