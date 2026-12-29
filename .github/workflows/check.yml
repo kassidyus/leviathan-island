@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+concurrency:
+  group: check
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-latest
@@ -23,9 +26,11 @@ jobs:
           choco install nsis ffmpeg -y --no-progress
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /INPUTCHARSET UTF8 /V2 "/DVERSION=$((Select-String -Path Cargo.toml '^version = "(.+)"').Matches[0].Groups[1].Value)" installer\island.nsi
       - name: Тихая установка и запуск
+        timeout-minutes: 8
         shell: pwsh
         run: |
-          Start-Process installer\LEVIATHAN-Island-Setup.exe /S -Wait
+          $s = Start-Process installer\LEVIATHAN-Island-Setup.exe /S -PassThru
+          $s.WaitForExit(120000) | Out-Null
           Start-Sleep 12
           $p = Get-Process LEVIATHAN-Island
           "Память: $([math]::Round($p.WorkingSet64/1MB)) МБ"
@@ -33,6 +38,7 @@ jobs:
           "Процессор в покое: $([math]::Round(($p.TotalProcessorTime.TotalMilliseconds-$a)/200,2))% одного ядра"
           Stop-Process $p
       - name: Модель речи и распознавание
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $d = "$env:LOCALAPPDATA\Programs\LEVIATHAN Island"
@@ -46,6 +52,8 @@ jobs:
           Get-Content out.json -Encoding utf8 | Select-String '"language"|"text"'
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Запись экрана, повтор, склейка
+        if: always()
+        timeout-minutes: 8
         shell: pwsh
         run: |
           try { Install-WindowsFeature Server-Media-Foundation | Out-Null } catch {}
