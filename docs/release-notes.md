@@ -1,15 +1,13 @@
 **Что нового**
 
-- Новая модель для русской речи: реже путает разговорные фразы и сленг, работает быстрее. Голос по-прежнему остаётся на компьютере.
-- Выбор микрофона для перевода и записи экрана.
-- Во время диктовки остров предупреждает, если тебя плохо слышно или слишком громко.
-- Тихая запись усиливается перед распознаванием.
-- Если голосовой перевод уже был включён, новая модель (170 МБ) скачается сама.
+- Новая вкладка «VPN».
+- Cloudflare WARP в одно нажатие: сам ставится, включается и проверяет, что интернет идёт через него.
+- Другая страна через VPN Gate: без аккаунта и без установки чего-либо. Если сервер пропал, остров сам найдёт другой.
+- Остров показывает, какую страну видят сайты, и предупреждает, если часть трафика идёт мимо.
 
 **What's new**
 
-- New model for Russian speech: fewer mistakes in casual phrases and slang, and it works faster. Your voice still stays on your computer.
-- Microphone selection for translation and screen recording.
-- While you dictate, the island warns you if you are too quiet or too loud.
-- Quiet recordings are amplified before recognition.
-- If voice translation was already set up, the new model (170 MB) downloads by itself.
+- New VPN tab.
+- Cloudflare WARP in one click: installs, connects and checks that your traffic goes through it.
+- Another country through VPN Gate: no account and nothing to install. If a server disappears, the island finds another one.
+- The island shows which country sites see and warns you if some traffic bypasses the VPN.

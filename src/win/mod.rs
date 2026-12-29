@@ -1,6 +1,7 @@
 //! Окно острова и связь интерфейса с Windows.
 mod audio;
 mod clipboard;
+mod gate;
 mod loopback;
 mod media;
 mod net;
@@ -231,6 +232,7 @@ pub fn main(a: &[String]) {
         // перед удалением убираем за собой: автозапуск и пункты в настройках Claude Code
         auto_set(false);
         let _ = net::hook_set(false, "");
+        gate::forget();
         return;
     }
     std::panic::set_hook(Box::new(|i| log(&format!("СБОЙ {i}"))));
@@ -254,6 +256,10 @@ pub fn main(a: &[String]) {
     #[cfg(feature = "frames")]
     if let Some(i) = a.iter().position(|x| x == "--hear") {
         return voice::file_test(&a[i + 1]);
+    }
+    #[cfg(feature = "frames")]
+    if has("--vpntest") {
+        return gate::selftest(has("--warp"));
     }
     #[cfg(feature = "frames")]
     if has("--selftest") {
@@ -361,6 +367,8 @@ pub fn main(a: &[String]) {
             }
         }
         rec::shutdown();
+        // без острова за сервером никто не следит
+        run(&mut |a| if a.sh.with(|m| m.gate.take()).is_some() { gate::drop_gate() });
         run(&mut |a| { a.tray(false); a.save(); });
     }
     std::process::exit(0);
@@ -389,10 +397,19 @@ fn weather(sh: Shared, rx: std::sync::mpsc::Receiver<Option<String>>) {
     }
 }
 fn vpn_watch(sh: Shared) {
+    // остров закрыли или он упал, а подключение осталось: начинаем с чистого
+    if vpn().is_some_and(|n| n.starts_with("LEVIATHAN")) {
+        gate::drop_gate();
+    }
+    let (mut bad, mut t) = (0, Instant::now());
     loop {
+        if t.elapsed().as_secs() >= 25 || bad > 0 {
+            t = Instant::now();
+            gate::watch(&sh, &mut bad);
+        }
         let v = vpn();
-        if sh.with_quiet(|m| m.vpn != v) {
-            sh.with(|m| m.vpn = v);
+        if sh.with_quiet(|m| m.vpn != v && m.vpn_busy.is_empty()) {
+            sh.with(|m| { if v.is_none() { m.exit.clear(); m.leak = false; } m.vpn = v; });
         }
         sh.wait(15000);
         std::thread::sleep(Duration::from_millis(500));
@@ -419,36 +436,39 @@ fn vpn() -> Option<String> {
     }
     None
 }
-/// Встроенный VPN Windows: включить первый профиль или отключить текущий.
+/// Плитка на главной: включить то же, что в прошлый раз, или выключить.
 fn vpn_flip(sh: Shared) {
+    let (on, busy, last) = sh.with(|m| (m.vpn.is_some(), !m.vpn_busy.is_empty(), m.cfg.vpn.clone()));
+    if busy {
+        return sh.with(|m| m.goto = Some((8, 0.0)));
+    }
     std::thread::spawn(move || {
-        let on = vpn();
         use std::os::windows::process::CommandExt;
-        let mut list = std::process::Command::new("powershell");
-        list.args(["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-VpnConnection | ForEach-Object { $_.Name + '|' + $_.ConnectionStatus }"]).creation_flags(0x0800_0000).stdin(std::process::Stdio::null());
-        let out = list.output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-        let ps: Vec<(&str, bool)> = out.lines().filter_map(|l| l.trim().rsplit_once('|')).map(|(n, s)| (n, s == "Connected")).collect();
-        let up = ps.iter().find(|p| p.1);
-        let ok = match (up, ps.first(), &on) {
-            (Some(p), _, _) => quiet("rasdial", &[p.0, "/disconnect"]).unwrap_or(false),
-            (None, Some(p), None) => {
-                sh.with(|m| m.toast("shield", format!("Подключаю {}", p.0), None));
-                quiet("rasdial", &[p.0]).unwrap_or(false)
-            }
-            _ if warp::here() && (on.is_none() || warp::connected()) => {
-                let up = on.is_none();
-                if up { sh.with(|m| m.toast("shield", "Подключаю WARP", None)) }
-                warp::set(up)
-            }
-            _ => {
-                if on.is_some() { sh.with(|m| m.toast("shield", "Этот VPN выключается в его программе", None)) } else { sh.with(|m| m.goto = Some((8, 19.0 * 60.0 - 180.0))) }
-                return;
-            }
+        let mut c = std::process::Command::new("powershell");
+        c.args(["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-VpnConnection | ForEach-Object { $_.Name + '|' + $_.ConnectionStatus }"]).creation_flags(0x0800_0000).stdin(std::process::Stdio::null());
+        // свой профиль человека в Windows, а не наш для VPN Gate
+        let find = |c: &mut std::process::Command, up: bool| {
+            let o = c.output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+            o.lines().filter_map(|l| l.trim().rsplit_once('|')).find(|(n, s)| !n.starts_with("LEVIATHAN") && (*s == "Connected") == up).map(|x| x.0.to_string())
         };
+        if on {
+            if sh.with(|m| m.gate.is_none()) && !(warp::here() && warp::connected()) {
+                if let Some(n) = find(&mut c, true) {
+                    let _ = quiet("rasdial", &[&n, "/disconnect"]);
+                }
+            }
+            return gate::off(sh);
+        }
+        if !last.is_empty() {
+            return gate::on(sh, last, String::new());
+        }
+        let Some(n) = find(&mut c, false) else { return sh.with(|m| m.goto = Some((8, 0.0))) };
+        sh.with(|m| m.toast("shield", format!("Подключаю {n}"), None));
+        let ok = quiet("rasdial", &[&n]).unwrap_or(false);
         let v = vpn();
         sh.with(|m| {
             m.vpn = v;
-            if ok { m.toast("shield", if m.vpn.is_some() { "VPN включён" } else { "VPN выключен" }, Some(true)) } else { m.toast("shield", "VPN не подключился", Some(false)) }
+            if ok { m.toast("shield", "VPN включён", Some(true)) } else { m.toast("shield", "VPN не подключился", Some(false)) }
         });
     });
 }
@@ -734,7 +754,9 @@ impl App {
                 None => say("text", "В буфере нет текста", Some(false)),
             },
             Act::Vpn => vpn_flip(sh),
-            Act::Warp => warp::get(sh),
+            Act::VpnOn(w) => gate::on(sh, w, String::new()),
+            Act::VpnOff => gate::off(sh),
+            Act::VpnList => gate::list(sh),
             Act::Url(u) => {
                 let i = if u.contains("claude.com") { Some(0) } else if u.contains("deepl.com") { Some(1) } else { None };
                 if let Some(i) = i {
@@ -892,6 +914,9 @@ impl App {
         });
     }
     fn bind_sync(&mut self) {
+        if self.sh.with_quiet(|m| std::mem::take(&mut m.vpn_save)) {
+            self.save();
+        }
         if let Some((i, k)) = self.sh.with_quiet(|m| m.key_in.take()) {
             self.key_set(i, &k);
         }

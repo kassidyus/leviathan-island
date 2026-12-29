@@ -56,19 +56,3 @@ pub fn install() -> bool {
     log(&format!("Установка WARP: {r:?}, на месте: {}", here()));
     here()
 }
-pub fn get(sh: Shared) {
-    if sh.with(|m| std::mem::replace(&mut m.warp_busy, true)) {
-        return;
-    }
-    std::thread::spawn(move || {
-        let ok = install();
-        sh.with(|m| {
-            m.warp_busy = false;
-            m.warp = ok;
-            if ok { m.toast("shield", "WARP готов, можно включать", Some(true)) } else { m.toast("shield", "Не вышло, открываю сайт WARP", Some(false)) }
-        });
-        if !ok {
-            open("https://one.one.one.one/");
-        }
-    });
-}

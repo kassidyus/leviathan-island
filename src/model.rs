@@ -37,11 +37,12 @@ pub struct Cfg {
     pub mic_dev: String, // пусто — как в Windows
     pub mic_name: String,
     pub boost: bool,
+    pub vpn: String, // что включать плиткой: warp или код страны
     pub keys: [u32; 7], // порядок как в KEYS, 0 — не назначено
 }
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, keys: KEYS0 }
+        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, vpn: String::new(), keys: KEYS0 }
     }
 }
 
@@ -222,6 +223,70 @@ pub enum Voice {
 }
 pub const LANGS: [(&str, &str, &str); 12] = [("en", "Английский", "English"), ("pl", "Польский", "Polish"), ("ru", "Русский", "Russian"), ("be", "Белорусский", "Belarusian"), ("uk", "Украинский", "Ukrainian"), ("de", "Немецкий", "German"), ("es", "Испанский", "Spanish"), ("fr", "Французский", "French"), ("it", "Итальянский", "Italian"), ("tr", "Турецкий", "Turkish"), ("zh", "Китайский", "Chinese"), ("ja", "Японский", "Japanese")];
 
+/// Сервер VPN Gate, к которому Windows подключается по SSTP.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Srv {
+    pub host: String,
+    pub ip: String,
+    pub port: u16,
+    pub cc: String,
+    pub name: String,
+    pub score: u64,
+}
+fn b64(s: &str) -> Vec<u8> {
+    let (mut o, mut a, mut n) = (vec![], 0u32, 0);
+    for c in s.bytes() {
+        let v = match c { b'A'..=b'Z' => c - b'A', b'a'..=b'z' => c - b'a' + 26, b'0'..=b'9' => c - b'0' + 52, b'+' => 62, b'/' => 63, _ => continue };
+        a = a << 6 | v as u32;
+        n += 6;
+        if n >= 8 {
+            n -= 8;
+            o.push((a >> n) as u8);
+        }
+    }
+    o
+}
+/// Порт SSTP тот же, что у OpenVPN по TCP: сервер слушает его всеми протоколами сразу.
+pub fn gate_parse(csv: &str) -> Vec<Srv> {
+    let mut o: Vec<Srv> = csv.lines().filter(|l| !l.starts_with(['*', '#'])).filter_map(|l| {
+        let f: Vec<&str> = l.splitn(8, ',').collect();
+        let conf = String::from_utf8(b64(l.rsplit(',').next()?.trim())).ok()?;
+        let key = |k: &str| conf.lines().find_map(|x| x.trim().strip_prefix(k).map(|x| x.trim().to_string()));
+        if f.len() < 8 || key("proto ")? != "tcp" {
+            return None;
+        }
+        let ip = f[1].parse::<std::net::Ipv4Addr>().ok()?.to_string();
+        let ok = |s: &str| !s.is_empty() && s.len() < 60 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        if !ok(f[0]) || f[6].len() != 2 || !ok(f[6]) {
+            return None;
+        }
+        Some(Srv { host: f[0].into(), ip, port: key("remote ")?.split_whitespace().nth(1)?.parse().ok()?, cc: f[6].to_uppercase(), name: f[5].into(), score: f[2].parse().unwrap_or(0) })
+    }).collect();
+    o.sort_by_key(|s| std::cmp::Reverse(s.score));
+    o
+}
+/// (код, название, сколько серверов), сначала где их больше.
+pub fn gate_countries(l: &[Srv]) -> Vec<(String, String, usize)> {
+    let mut o: Vec<(String, String, usize)> = vec![];
+    for s in l {
+        match o.iter_mut().find(|x| x.0 == s.cc) {
+            Some(x) => x.2 += 1,
+            None => o.push((s.cc.clone(), match country(&s.cc) { n if n == s.cc => s.name.clone(), n => n }, 1)),
+        }
+    }
+    o.sort_by(|a, b| b.2.cmp(&a.2).then(a.1.cmp(&b.1)));
+    o
+}
+pub fn country(cc: &str) -> String {
+    const C: &str = "JP Япония,KR Южная Корея,US США,TH Таиланд,VN Вьетнам,AU Австралия,NZ Новая Зеландия,RO Румыния,MM Мьянма,CA Канада,SG Сингапур,KZ Казахстан,LT Литва,LV Латвия,EE Эстония,RU Россия,BY Беларусь,UA Украина,PL Польша,DE Германия,FR Франция,GB Великобритания,NL Нидерланды,BE Бельгия,CH Швейцария,AT Австрия,CZ Чехия,SK Словакия,HU Венгрия,BG Болгария,RS Сербия,HR Хорватия,GR Греция,TR Турция,IT Италия,ES Испания,PT Португалия,SE Швеция,NO Норвегия,FI Финляндия,DK Дания,IE Ирландия,IS Исландия,MD Молдова,GE Грузия,AM Армения,AZ Азербайджан,UZ Узбекистан,KG Киргизия,MN Монголия,CN Китай,HK Гонконг,TW Тайвань,IN Индия,ID Индонезия,MY Малайзия,PH Филиппины,KH Камбоджа,LA Лаос,IL Израиль,AE ОАЭ,EG Египет,ZA ЮАР,BR Бразилия,AR Аргентина,CL Чили,CO Колумбия,PE Перу,MX Мексика";
+    C.split(',').find_map(|x| x.strip_prefix(cc)?.strip_prefix(' ')).unwrap_or(cc).to_string()
+}
+/// Ответ Cloudflare: (адрес, страна, идёт ли через WARP).
+pub fn trace_parse(t: &str) -> Option<(String, String, bool)> {
+    let k = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim().to_string();
+    let (ip, cc) = (k("ip="), k("loc="));
+    (!ip.is_empty() && !cc.is_empty()).then(|| (ip, cc, matches!(k("warp=").as_str(), "on" | "plus")))
+}
 /// Как слышно человека.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub enum Loud {
@@ -309,7 +374,16 @@ pub struct Model {
     pub pawn: bool,
     pub screen: (u32, u32),
     pub warp: bool,
-    pub warp_busy: bool,
+    pub vpn_busy: String, // чем занят, пусто — ничем
+    pub vpn_err: String,
+    pub vpn_save: bool,
+    pub gate: Option<(String, String)>, // страна и сервер VPN Gate
+    pub exit: String, // код страны, где выходим в интернет
+    pub leak: bool, // IPv6 идёт мимо
+    pub countries: Vec<(String, String, usize)>,
+    pub gate_load: bool,
+    pub gate_err: String,
+    pub gate_at: f64,
     pub goto: Option<(usize, f32)>,
     pub upd: Upd,
     pub monitors: usize,
@@ -348,7 +422,9 @@ pub enum Act {
     SaveReplay,
     Plain,
     Vpn,
-    Warp,
+    VpnOn(String),
+    VpnOff,
+    VpnList,
     Url(String),
     Folder,
     City(String),
@@ -444,6 +520,21 @@ mod t {
         assert!(p.iter().all(|x| x.len() <= 25 * 16000));
         assert!((16000 * 20..16000 * 20 + 8000).contains(&p[0].len()));
         assert_eq!(split(&long[..5000]).len(), 1);
+    }
+    #[test]
+    fn gate() {
+        let c = |p: &str| { // base64 без библиотеки
+            const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            format!("# x\r\nproto {p}\r\nremote 1.2.3.4 1590\r\n").as_bytes().chunks(3).map(|b| { let n = (b[0] as u32) << 16 | (*b.get(1).unwrap_or(&0) as u32) << 8 | *b.get(2).unwrap_or(&0) as u32; (0..4).map(|i| if i > b.len() { '=' } else { A[(n >> (18 - 6 * i) & 63) as usize] as char }).collect::<String>() }).collect::<String>()
+        };
+        let row = |h: &str, s: u32, cc: &str, p: &str| format!("{h},1.2.3.4,{s},5,100,Name,{cc},1,2,3,4,2weeks,own,er,msg,{}\r\n", c(p));
+        let t = format!("*vpn_servers\r\n#HostName,IP\r\n{}{}{}{}{}*\r\n", row("a1", 5, "JP", "tcp"), row("b2", 9, "KR", "tcp"), row("c3", 7, "JP", "tcp"), row("d4", 99, "US", "udp"), row("e'; calc", 99, "US", "tcp"));
+        let l = gate_parse(&t);
+        assert_eq!(l.iter().map(|s| s.host.as_str()).collect::<Vec<_>>(), ["b2", "c3", "a1"]);
+        assert_eq!(l[0].port, 1590);
+        assert_eq!(gate_countries(&l), [("JP".into(), "Япония".into(), 2), ("KR".into(), "Южная Корея".into(), 1)]);
+        assert_eq!(trace_parse("fl=1\nip=1.2.3.4\nloc=PL\nwarp=on\n"), Some(("1.2.3.4".into(), "PL".into(), true)));
+        assert_eq!(trace_parse("<html>"), None);
     }
     #[test]
     fn combos() {

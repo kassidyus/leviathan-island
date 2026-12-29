@@ -6,7 +6,7 @@ use std::collections::HashMap;
 pub const PW: f32 = 924.0;
 pub const PH: f32 = 520.0;
 const RAIL: f32 = 158.0;
-pub const TABS: [(&str, &str); 9] = [("home", "Главная"), ("clip", "Буфер"), ("music", "Музыка"), ("note", "Заметки"), ("lang", "Перевод"), ("ai", "Чат с ИИ"), ("cloud", "Погода"), ("chip", "Система"), ("gear", "Настройки")];
+pub const TABS: [(&str, &str); 10] = [("home", "Главная"), ("clip", "Буфер"), ("music", "Музыка"), ("note", "Заметки"), ("lang", "Перевод"), ("ai", "Чат с ИИ"), ("cloud", "Погода"), ("chip", "Система"), ("shield", "VPN"), ("gear", "Настройки")];
 
 /// «Поле», которое ждёт сочетание клавиш.
 pub const BIND: &str = "hotkey";
@@ -464,7 +464,7 @@ impl Cx<'_, '_> {
         self.c.text(82.0, 57.0, F::Text, 16.0, FOG, "Island");
         let mut y = 76.0;
         for (i, (ic, t)) in TABS.iter().enumerate() {
-            let q = r(20.0, y, RAIL - 8.0, 38.0);
+            let q = r(20.0, y, RAIL - 8.0, 35.0);
             let on = self.u.tab == i;
             let h = self.hot(q);
             if on {
@@ -473,15 +473,15 @@ impl Cx<'_, '_> {
                 self.c.cut(q, 9.0, HULL, 1.0);
             }
             let c = if on { DEEP } else if h { BONE } else { FOG };
-            self.c.icon(ic, q.x + 12.0, y + 9.5, 19.0, c, 1.0);
-            self.c.text(q.x + 42.0, y + 25.0, F::Bold, 17.0, c, t);
+            self.c.icon(ic, q.x + 12.0, y + 8.0, 19.0, c, 1.0);
+            self.c.text(q.x + 42.0, y + 23.5, F::Bold, 17.0, c, t);
             if self.hit(q) && !on {
                 self.u.tab = i;
                 self.u.focus = None;
                 self.u.devs = false;
                 self.u.mics = false;
             }
-            y += 42.0;
+            y += 38.0;
         }
         // низ рубки: время и булавка
         let ck = self.m.clock.clone();
@@ -505,6 +505,7 @@ impl Cx<'_, '_> {
             5 => self.ai(q),
             6 => self.weather(q),
             7 => self.system(q),
+            8 => self.vpn(q),
             _ => self.settings(q),
         }
         self.c.clip(None);
@@ -1442,6 +1443,105 @@ impl Cx<'_, '_> {
         }
     }
 
+    fn vpn(&mut self, q: R) {
+        let now = self.m.now;
+        if !self.m.gate_load && (now - self.m.gate_at > 1200.0) {
+            self.act(Act::VpnList);
+        }
+        let on = self.m.vpn.is_some();
+        let busy = self.m.vpn_busy.clone();
+        let lw = 316.0;
+        // слева состояние и одна большая кнопка
+        let k = r(q.x, q.y, lw, 206.0);
+        self.c.cut(k, 15.0, if on { [16, 44, 31] } else { HULL }, 1.0);
+        if on {
+            self.c.cut_line(k, 15.0, OK, 1.0);
+        }
+        self.c.icon("shield", k.x + 20.0, k.y + 20.0, 34.0, if on { OK } else { DIM }, 1.0);
+        self.c.text(k.x + 68.0, k.y + 38.0, F::Head, 27.0, BONE, if on { "VPN включён" } else { "VPN выключен" });
+        let via = match (&self.m.gate, on) {
+            (Some(g), _) => format!("VPN Gate, {}", country(&g.0)),
+            (None, true) if self.m.warp && !self.m.exit.is_empty() => "Cloudflare WARP".into(),
+            (None, true) => self.m.vpn.clone().unwrap_or_default(),
+            _ => "Интернет идёт напрямую".into(),
+        };
+        let via = self.c.fit(F::Text, 17.0, &via, lw - 88.0);
+        self.c.text(k.x + 68.0, k.y + 61.0, F::Text, 17.0, FOG, &via);
+        let (t, c) = if !self.m.vpn_err.is_empty() {
+            (self.m.vpn_err.clone(), RED)
+        } else if on && self.m.leak {
+            ("Часть сайтов видит настоящую страну: у провайдера есть IPv6, он идёт мимо".into(), GOLD)
+        } else if on && !self.m.exit.is_empty() {
+            (format!("Сайты видят страну: {}", country(&self.m.exit)), BONE)
+        } else {
+            (String::new(), FOG)
+        };
+        for (i, l) in self.c.wrap(F::Text, 16.0, &t, lw - 40.0).iter().take(2).enumerate() {
+            self.c.text(k.x + 20.0, k.y + 94.0 + i as f32 * 21.0, F::Text, 16.0, c, &l.1);
+        }
+        let b = r(k.x + 20.0, k.b() - 66.0, lw - 40.0, 46.0);
+        if !busy.is_empty() {
+            if self.btn(b, "", &format!("{busy}. Отменить"), false) {
+                self.act(Act::VpnOff);
+            }
+        } else if self.btn(b, "", if on { "Выключить" } else { "Включить WARP" }, !on) {
+            self.act(if on { Act::VpnOff } else { Act::VpnOn("warp".into()) });
+        }
+        let mut y = k.b() + 26.0;
+        for t in [
+            "WARP: быстрый, бесплатный, без аккаунта и лимита. Страну обычно не меняет.",
+            if self.m.warp { "Работает через программу Cloudflare WARP, она уже стоит." } else { "В первый раз сам поставит программу Cloudflare, Windows спросит разрешение. Включая WARP, ты принимаешь условия Cloudflare." },
+            "В играх VPN лучше выключать: растёт пинг.",
+        ] {
+            for l in self.c.wrap(F::Text, 16.0, t, lw) {
+                self.c.text(q.x, y, F::Text, 16.0, FOG, &l.1);
+                y += 21.0;
+            }
+            y += 8.0;
+        }
+        // справа страны
+        let x = q.x + lw + 24.0;
+        let w = q.right() - x;
+        self.head(x, q.y + 20.0, "Другая страна");
+        let load = self.m.gate_load;
+        if self.btn(r(x + w - 104.0, q.y - 2.0, 104.0, 29.0), "", if load { "Ищу" } else { "Обновить" }, false) && !load {
+            self.act(Act::VpnList);
+        }
+        let note = self.c.wrap(F::Text, 15.0, "Серверы VPN Gate держат добровольцы, и они ведут логи. Для паролей, банка и личного не подходит. Скорость разная.", w);
+        let nh = note.len() as f32 * 19.0;
+        for (i, l) in note.iter().enumerate() {
+            self.c.text(x, q.b() - nh + 14.0 + i as f32 * 19.0, F::Text, 15.0, GOLD, &l.1);
+        }
+        let l = r(x, q.y + 38.0, w - 6.0, q.h - 38.0 - nh - 12.0);
+        let v = self.m.countries.clone();
+        if v.is_empty() {
+            let t = if load { "Загружаю список" } else if self.m.gate_err.is_empty() { "" } else { &self.m.gate_err.clone() };
+            for (i, s) in self.c.wrap(F::Text, 17.0, t, w).iter().enumerate() {
+                self.c.text(x, l.y + 22.0 + i as f32 * 22.0, F::Text, 17.0, FOG, &s.1);
+            }
+            return;
+        }
+        let s = self.scroll("vpn", l, v.len() as f32 * 40.0);
+        let vis = l.has(self.mp());
+        for (i, (cc, n, k)) in v.iter().enumerate() {
+            let z = r(l.x, l.y + i as f32 * 40.0 - s, l.w, 36.0);
+            if z.b() < l.y || z.y > l.b() {
+                continue;
+            }
+            let cur = self.m.gate.as_ref().is_some_and(|g| g.0 == *cc);
+            let h = vis && self.hot(z);
+            self.c.cut(z, 8.0, if cur { [16, 44, 31] } else if h { LIFT } else { HULL }, 1.0);
+            let t = self.c.fit(F::Bold, 17.0, n, z.w - 110.0);
+            self.c.text(z.x + 14.0, z.y + 24.0, F::Bold, 17.0, if cur { OK } else { BONE }, &t);
+            let p = match (k % 10, k % 100) { (_, 11..=14) => "серверов", (1, _) => "сервер", (2..=4, _) => "сервера", _ => "серверов" };
+            self.c.text_r(z.right() - 14.0, z.y + 24.0, F::Text, 15.0, FOG, &format!("{k} {p}"));
+            if vis && self.hit(z) && busy.is_empty() && !cur {
+                self.act(Act::VpnOn(cc.clone()));
+            }
+        }
+        self.c.clip(None);
+    }
+
     fn settings(&mut self, q: R) {
         self.head(q.x, q.y + 25.0, "Настройки");
         let l = r(q.x, q.y + 40.0, q.w, q.h - 40.0);
@@ -1478,7 +1578,7 @@ impl Cx<'_, '_> {
             ("Кадры в записи", if cfg.fps > 60 { "120 имеет смысл на мониторе от 120 Гц, файл тяжелее".into() } else { "60 для игр, 30 для уроков и рабочего стола".into() }, Err(match cfg.fps { 30 => "30 к/с", 120 => "120 к/с", _ => "60 к/с" })),
             ("Размер записи", format!("Кадр {}×{}", size.0, size.1), Err(match cfg.res { 1080 => "1080p", 720 => "720p", _ => "Как экран" })),
             ("Качество записи", format!("Около {} МБ за минуту", (bitrate(size, cfg.fps, cfg.qual) as u64 + 192_000) * 60 / 8 / 1_000_000), Err(["Обычное", "Высокое", "Максимум"][cfg.qual.min(2) as usize])),
-            ("VPN Cloudflare WARP", if self.m.warp_busy { "Ставлю, Windows может спросить разрешение".into() } else if self.m.warp { "Включается и плиткой VPN на главной. Страну выбрать нельзя".into() } else { "Бесплатный, без выбора страны. Ставя его, ты принимаешь условия Cloudflare".into() }, Err(if self.m.warp_busy { "Подожди" } else if !self.m.warp { "Поставить" } else if self.m.vpn.is_some() { "Выключить" } else { "Включить" })),
+            ("VPN", "WARP и другие страны, всё на отдельной вкладке".into(), Err("Открыть")),
             ("Клавиши", "Нажми на сочетание справа и набери своё. Esc отмена, Backspace убрать".into(), Err(if cfg.keys == KEYS0 { "" } else { "Сбросить" })),
         ];
         for (i, (t, d)) in KEYS.iter().enumerate() {
@@ -1550,9 +1650,7 @@ impl Cx<'_, '_> {
                 16 => { g.fps = match g.fps { 30 => 60, 60 => 120, _ => 30 }; Act::RecCfg }
                 17 => { g.res = match g.res { 0 => 1080, 1080 => 720, _ => 0 }; Act::RecCfg }
                 18 => { g.qual = (g.qual + 1) % 3; Act::RecCfg }
-                19 if self.m.warp_busy => Act::Save,
-                19 if self.m.warp => Act::Vpn,
-                19 => Act::Warp,
+                19 => { self.u.tab = 8; Act::Save }
                 20 => { g.keys = KEYS0; Act::Keys }
                 21..=27 => {
                     self.u.focus = Some(BIND);

@@ -49,7 +49,9 @@ pub fn run(dir: &str) {
     let mut f = Fonts::new();
     let mut m = model();
     let mut u = Ui { open: true, ..Default::default() };
-    for i in 0..9 {
+    m.countries = [("JP", 58), ("KR", 30), ("US", 3), ("AU", 1), ("NZ", 1), ("RO", 1), ("TH", 1), ("VN", 1)].iter().map(|c| (c.0.to_string(), country(c.0), c.1)).collect();
+    m.gate_at = m.now;
+    for i in 0..10 {
         u.tab = i;
         for _ in 0..1 { u.scroll.remove("lyr"); }
         shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/tab{i}.png"));
@@ -69,6 +71,23 @@ pub fn run(dir: &str) {
     m.loud = Loud::Fine;
     m.cfg.mic_dev.clear();
     u.tab = 8;
+    m.vpn = Some("x".into());
+    m.gate = Some(("JP".into(), "public-vpn-0".into()));
+    m.exit = "JP".into();
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/vpn1.png"));
+    m.leak = true;
+    m.vpn_busy = "Сервер 2 из 8".into();
+    m.vpn_err = String::new();
+    m.gate = None;
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/vpn2.png"));
+    m.vpn_busy.clear();
+    m.leak = false;
+    m.vpn = None;
+    m.vpn_err = "WARP включился, но интернет через него не идёт. Выключил".into();
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/vpn3.png"));
+    m.vpn_err.clear();
+    m.exit.clear();
+    u.tab = 9;
     u.scroll.insert("set", 790.0);
     shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/set2.png"));
     u.scroll.insert("set", 1200.0);

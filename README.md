@@ -24,7 +24,7 @@
 | **Заметки** | Несколько страниц, сохраняются сами |
 | **Погода** | Сейчас, по часам и на неделю |
 | **Система** | Процессор, видеокарта NVIDIA, память, температура, самые тяжёлые программы |
-| **VPN** | Включает профиль VPN из Windows или бесплатный Cloudflare WARP |
+| **VPN** | Бесплатный Cloudflare WARP в одно нажатие или другая страна через VPN Gate |
 | **Claude Code** | Запросы разрешений всплывают на острове с кнопками |
 
 ![Остров в свёрнутом виде](docs/pill.png)
@@ -65,6 +65,17 @@
 
 ![Вкладка перевода](docs/translate.png)
 
+### VPN
+
+- **WARP:** вкладка «VPN» → «Включить WARP». В первый раз остров сам поставит программу Cloudflare, Windows спросит разрешение. Аккаунт не нужен, лимита трафика нет. Страну WARP обычно не меняет.
+- **Другая страна:** на той же вкладке нажми на страну. Остров переберёт серверы [VPN Gate](https://www.vpngate.net/en/) и проверит, что интернет идёт через выбранный. Ставить ничего не нужно, список стран всё время меняется.
+- **Плитка «VPN» на главной** включает то же, что в прошлый раз.
+
+> [!WARNING]
+> Серверы VPN Gate держат добровольцы. Логи подключений хранятся от трёх месяцев. Не вводи через них пароли и не заходи в банк.
+
+Если сервер пропал, остров ищет другой в той же стране. Пока он ищет, интернет идёт напрямую. При выходе из острова подключение к VPN Gate закрывается.
+
 ### Ключи DeepL и Claude
 
 Программа работает и без них: тогда переводит MyMemory, а чат и правка текста выключены.
@@ -98,7 +109,8 @@
 - Игровой сленг распознаётся лучше, чем раньше, но не идеально. Слова можно поправить руками и нажать «Перевести».
 - Видеокарта показывается только NVIDIA.
 - Повтор и запись в 60 и 120 кадров требуют захвата через видеокарту. Без него запись идёт до 30 кадров, а повтор недоступен.
-- Cloudflare WARP не даёт выбрать страну и может не работать там, где его блокируют.
+- WARP и VPN Gate могут не работать там, где их блокируют. Скорость VPN Gate зависит от сервера.
+- Если провайдер даёт IPv6, через VPN Gate он идёт мимо, и часть сайтов видит настоящую страну. Остров об этом предупредит.
 - Тексты есть не для всех песен, для роликов YouTube они находятся редко.
 
 ## Скачать и проверить
@@ -135,6 +147,7 @@
 | Текст для перевода | DeepL, а без его ключа Claude или MyMemory |
 | Вопросы в чат и текст для правки | Anthropic, по твоему ключу |
 | Проверка обновлений | GitHub |
+| Список серверов и проверка, что VPN работает | VPN Gate и Cloudflare |
 
 Голос, снимки, записи, заметки и история буфера остаются на компьютере. Ключи зашифрованы средствами Windows.
 
@@ -186,7 +199,7 @@ makensis /INPUTCHARSET UTF8 installer\island.nsi
 | **Notes** («Заметки») | Several pages, saved automatically |
 | **Weather** («Погода») | Now, hourly and for the week |
 | **System** («Система») | CPU, NVIDIA GPU, memory, temperature, heaviest apps |
-| **VPN** | Turns on a Windows VPN profile or the free Cloudflare WARP |
+| **VPN** | Free Cloudflare WARP in one click, or another country through VPN Gate |
 | **Claude Code** | Permission requests pop up on the island with buttons |
 
 ![System tab](docs/system.png)
@@ -225,6 +238,17 @@ Russian speech is recognised by a separate model, GigaAM, which is more accurate
 
 **The microphone** is chosen in the same place, above the «Ты сказал» field. If you are too quiet or too loud, the island tells you while you are recording.
 
+### VPN
+
+- **WARP:** the VPN tab → «Включить WARP» (turn on WARP). The first time, the island installs the Cloudflare app by itself and Windows asks for permission. No account, no data limit. WARP usually does not change your country.
+- **Another country** («Другая страна»): click a country on the same tab. The island goes through [VPN Gate](https://www.vpngate.net/en/) servers and checks that your traffic really goes through the chosen one. Nothing to install, and the list of countries keeps changing.
+- **The VPN tile on the home tab** turns on whatever you used last time.
+
+> [!WARNING]
+> VPN Gate servers are run by volunteers. Connection logs are kept for three months or more. Do not enter passwords or use online banking through them.
+
+If a server disappears, the island looks for another one in the same country. While it is looking, your traffic goes directly. When you quit the island, the VPN Gate connection is closed.
+
 ### DeepL and Claude keys
 
 The program works without them: MyMemory does the translation, while chat and text editing stay off.
@@ -258,7 +282,8 @@ The island finds new versions by itself, and you can update in Settings. Remove 
 - Gaming slang is recognised better than before but not perfectly. You can fix the text by hand and click «Перевести» (translate).
 - Only NVIDIA graphics cards are shown.
 - Replay and recording at 60 and 120 fps need screen capture through the graphics card. Without it, recording runs at up to 30 fps and replay is unavailable.
-- Cloudflare WARP does not let you choose a country and may not work where it is blocked.
+- WARP and VPN Gate may not work where they are blocked. VPN Gate speed depends on the server.
+- If your provider uses IPv6, it bypasses VPN Gate and some sites see your real country. The island warns you about this.
 - Lyrics are not available for every song and are rarely found for YouTube videos.
 
 ## Download and verify
@@ -295,6 +320,7 @@ Download the program **only** from [Releases](../../releases/latest).
 | Text to translate | DeepL, or Claude or MyMemory if there is no DeepL key |
 | Chat questions and text to edit | Anthropic, with your key |
 | Update checks | GitHub |
+| Server list and the check that VPN works | VPN Gate and Cloudflare |
 
 Your voice, screenshots, recordings, notes and clipboard history stay on your computer. Keys are encrypted by Windows.
 
