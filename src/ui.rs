@@ -1059,10 +1059,12 @@ impl Cx<'_, '_> {
         let t = self.m.trans.clone();
         if t.is_empty() && busy.is_empty() && !self.m.has_deepl {
             self.c.text(b.x, b.y + 20.0, F::Bold, 20.0, BONE, "Подключи DeepL");
-            for (i, l) in self.c.wrap(F::Text, 17.0, "Переводит точно и живо. Зарегистрируйся в DeepL API на бесплатном тарифе, скопируй ключ и вставь сюда. Пока ключа нет, переводит MyMemory, он попроще.", b.w).iter().enumerate() {
+            for (i, l) in self.c.wrap(F::Text, 17.0, "Переводит точно и живо. Зарегистрируйся в DeepL API на бесплатном тарифе и скопируй ключ, остров подхватит его сам. Пока ключа нет, переводит MyMemory, он попроще.", b.w).iter().enumerate() {
                 self.c.text(b.x, b.y + 48.0 + i as f32 * 23.0, F::Text, 17.0, FOG, &l.1);
             }
             let fy = b.b() - 86.0;
+            let km = self.c.fit(F::Bold, 16.0, &self.m.key_msg[1].clone(), b.w);
+            self.c.text(b.x, fy - 12.0, F::Bold, 16.0, BONE, &km);
             let go = self.field("deepl", r(b.x, fy, b.w, 38.0), "Ключ DeepL", true);
             let hw = (b.w - 8.0) / 2.0;
             let save = self.btn(r(b.x, fy + 48.0, hw, 38.0), "", "Сохранить", true);
@@ -1142,8 +1144,10 @@ impl Cx<'_, '_> {
                 self.act(Act::Key(k));
             }
             if self.btn(r(q.x, q.y + 178.0, 190.0, 36.0), "", "Где взять ключ", false) {
-                self.act(Act::Url("https://console.anthropic.com/settings/keys".into()));
+                self.act(Act::Url("https://platform.claude.com/settings/keys".into()));
             }
+            let km = self.c.fit(F::Bold, 16.0, &self.m.key_msg[0].clone(), q.w - 210.0);
+            self.c.text(q.x + 204.0, q.y + 202.0, F::Bold, 16.0, BONE, &km);
             self.c.beast(q.right() - 250.0, q.b() - 220.0, 250.0, 20, 0.0);
             return;
         }

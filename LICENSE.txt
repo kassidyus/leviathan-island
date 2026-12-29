@@ -1,0 +1,45 @@
+ЛИЦЕНЗИЯ LEVIATHAN Island
+Copyright (c) 2026 KASSIDY (github.com/kassidyus)
+Все права, которые прямо не переданы ниже, сохранены за автором.
+
+1. Можно бесплатно скачивать, устанавливать и использовать программу в личных целях, в том числе
+   на стримах и в видео с монетизацией.
+2. Можно изучать исходный код и давать ссылку на официальный репозиторий.
+3. Без письменного разрешения автора нельзя:
+   - распространять изменённые версии программы или её кода;
+   - перевыкладывать программу на других площадках;
+   - продавать программу или включать её в платные продукты;
+   - выдавать программу за свою и убирать указание автора.
+4. Права, которые дают Условия GitHub (просмотр и форк внутри GitHub), сохраняются.
+5. Сторонние компоненты распространяются по своим лицензиям, см. THIRD-PARTY.txt.
+   Эта лицензия их не ограничивает.
+6. Программа предоставляется «как есть», без каких-либо гарантий. Насколько это допускает закон,
+   автор не отвечает за ущерб от её использования.
+
+За разрешением обращайтесь к автору через Issues официального репозитория:
+https://github.com/kassidyus/leviathan-island
+
+----------------------------------------------------------------------------------------------
+
+LEVIATHAN Island LICENSE
+Copyright (c) 2026 KASSIDY (github.com/kassidyus)
+All rights not expressly granted below are reserved by the author.
+
+1. You may download, install and use the program free of charge for personal purposes, including
+   on streams and in monetised videos.
+2. You may study the source code and link to the official repository.
+3. Without the author's written permission you may not:
+   - distribute modified versions of the program or its code;
+   - re-upload the program to other sites;
+   - sell the program or include it in paid products;
+   - present the program as your own or remove the author's name.
+4. Rights granted by the GitHub Terms of Service (viewing and forking within GitHub) remain.
+5. Third-party components are distributed under their own licences, see THIRD-PARTY.txt.
+   This licence does not restrict them.
+6. The program is provided "as is", without warranty of any kind. To the extent permitted by law,
+   the author is not liable for damage arising from its use.
+
+For permission, contact the author through Issues in the official repository:
+https://github.com/kassidyus/leviathan-island
+
+If the two language versions differ, the Russian version prevails.

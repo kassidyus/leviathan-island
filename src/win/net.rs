@@ -259,6 +259,20 @@ pub fn claude(key: &str, sys: &str, msgs: &[(bool, String)]) -> Result<String, S
     }
 }
 
+/// Подходит ли ключ. Запросы бесплатные: список моделей и остаток знаков.
+pub fn key_ok(which: usize, k: &str) -> Result<bool, String> {
+    let (u, h) = if which == 0 {
+        ("https://api.anthropic.com/v1/models".to_string(), format!("anthropic-version: 2023-06-01\r\nx-api-key: {k}"))
+    } else {
+        (format!("https://{}/v2/usage", if k.ends_with(":fx") { "api-free.deepl.com" } else { "api.deepl.com" }), format!("authorization: DeepL-Auth-Key {k}"))
+    };
+    match http("GET", &u, &h, None, 4 << 20)?.0 {
+        200 => Ok(true),
+        401 | 403 => Ok(false),
+        c => Err(format!("ответ {c}")),
+    }
+}
+
 // ---------- обновления с GitHub Releases ----------
 pub struct Rel {
     pub ver: String,

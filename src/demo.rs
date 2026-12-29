@@ -100,6 +100,7 @@ pub fn run(dir: &str) {
     m.trans.clear();
     m.rec = None;
     u.open = true;
+    m.key_msg = ["Жду: нажми «Копировать» возле ключа".into(), "Ключ не подошёл, скопируй его заново".into()];
     for i in [0, 4, 5] {
         u.tab = i;
         shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/none{i}.png"));

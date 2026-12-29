@@ -66,6 +66,15 @@ pub fn combo(c: u32) -> String {
     };
     s + &k
 }
+/// Похоже ли скопированное на ключ: 0 Claude, 1 DeepL.
+pub fn looks_key(which: usize, s: &str) -> bool {
+    let s = s.trim();
+    if which == 0 {
+        return s.starts_with("sk-ant-") && !s.starts_with("sk-ant-admin") && (40..300).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    }
+    let u = s.strip_suffix(":fx").unwrap_or(s);
+    u.len() == 36 && u.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
+}
 /// Можно ли назначить; иначе причина для человека.
 pub fn combo_ok(c: u32, i: usize, all: &[u32; 7]) -> Result<(), String> {
     let (m, v) = (c >> 16, c & 0xFFFF);
@@ -234,6 +243,8 @@ pub struct Model {
     pub ai_wait: bool,
     pub has_key: bool,
     pub has_deepl: bool,
+    pub key_msg: [String; 2], // что с ключом: Claude, DeepL
+    pub key_in: Option<(usize, String)>, // проверенный ключ, пора сохранить
     pub asks: Vec<Ask>,
     pub toast: Option<Toast>,
     pub rec: Option<(f64, bool)>, // начало, это GIF
@@ -338,4 +349,29 @@ pub fn bitrate(size: (u32, u32), fps: u32, qual: u32) -> u32 {
     // вдвое больше кадров не требует вдвое больше данных
     let f = if fps > 60 { 60 + (fps as u64 - 60) / 2 } else { fps as u64 };
     ((size.0 as u64 * size.1 as u64 * f * bpp / 100) as u32).clamp(3_000_000, 80_000_000)
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn keys() {
+        let c = format!("sk-ant-api03-{}", "aB3_-".repeat(18));
+        assert!(looks_key(0, &format!(" {c}\n")));
+        assert!(!looks_key(0, "sk-ant-api03-..."));
+        assert!(!looks_key(0, &c.replace("api03", "admin01")));
+        assert!(!looks_key(0, &format!("{c} и текст")));
+        assert!(looks_key(1, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0:fx"));
+        assert!(looks_key(1, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"));
+        assert!(!looks_key(1, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1fz"));
+        assert!(!looks_key(1, &c));
+    }
+    #[test]
+    fn combos() {
+        assert_eq!(combo(KEYS0[6]), "Ctrl+Shift+F6");
+        assert!(combo_ok(0x41, 0, &KEYS0).is_err());
+        assert!(combo_ok(2 << 16 | 0x43, 0, &KEYS0).is_err());
+        assert!(combo_ok(KEYS0[1], 0, &KEYS0).is_err());
+        assert!(combo_ok(0x74, 0, &KEYS0).is_ok());
+    }
 }

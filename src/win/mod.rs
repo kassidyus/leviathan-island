@@ -207,6 +207,7 @@ struct App {
     rel: Arc<Mutex<Option<net::Rel>>>,
     quit: bool,
     due: Instant,
+    want: [Option<Instant>; 2], // открыли сайт за ключом и ждём, когда его скопируют
     bind: bool, // ждём сочетание, свои клавиши отпущены
 }
 thread_local!(static APP: std::cell::RefCell<Option<App>> = const { std::cell::RefCell::new(None) });
@@ -309,7 +310,7 @@ pub fn main(a: &[String]) {
             std::thread::sleep(Duration::from_secs(6 * 3600));
         }
     }));
-    let mut app = App { h, sh, ui: Ui::default(), fonts: Fonts::new(), surf: None, s: 1.0, mon: RECT::default(), dirty: true, moving: true, last: Instant::now(), leave: None, enter: None, blink: Instant::now(), next_blink: 4.0, full: false, force: false, check: Instant::now(), minute: 99, track: false, aud, med, wea, ans, token, rel, quit: false, due: Instant::now(), bind: false };
+    let mut app = App { h, sh, ui: Ui::default(), fonts: Fonts::new(), surf: None, s: 1.0, mon: RECT::default(), dirty: true, moving: true, last: Instant::now(), leave: None, enter: None, blink: Instant::now(), next_blink: 4.0, full: false, force: false, check: Instant::now(), minute: 99, track: false, aud, med, wea, ans, token, rel, quit: false, due: Instant::now(), want: [None; 2], bind: false };
     app.place();
     app.tray(true);
     unsafe {
@@ -725,7 +726,16 @@ impl App {
             },
             Act::Vpn => vpn_flip(sh),
             Act::Warp => warp::get(sh),
-            Act::Url(u) => open(&u),
+            Act::Url(u) => {
+                let i = if u.contains("claude.com") { Some(0) } else if u.contains("deepl.com") { Some(1) } else { None };
+                if let Some(i) = i {
+                    self.want[i] = Some(Instant::now());
+                    sh.with(|m| m.key_msg[i] = "Жду: нажми «Копировать» возле ключа".into());
+                }
+                open(&u)
+            }
+            Act::Key(k) if !k.is_empty() => self.key_try(0, k),
+            Act::DeepL(k) if !k.is_empty() => self.key_try(1, k),
             Act::Folder => open(&shot::folder().display().to_string()),
             Act::City(c) => { let _ = self.wea.send(Some(c)); }
             Act::Weather => { let _ = self.wea.send(None); }
@@ -754,21 +764,8 @@ impl App {
                     }
                 });
             }
-            Act::Key(k) => {
-                sh.with(|m| {
-                    m.cfg.key = if k.is_empty() { String::new() } else { crypt(k.as_bytes(), true).map(|b| hexs(&b)).unwrap_or_default() };
-                    m.has_key = !m.cfg.key.is_empty();
-                    if !m.has_key { m.ai.clear() }
-                });
-                self.save();
-            }
-            Act::DeepL(k) => {
-                sh.with(|m| {
-                    m.cfg.deepl = if k.is_empty() { String::new() } else { crypt(k.as_bytes(), true).map(|b| hexs(&b)).unwrap_or_default() };
-                    m.has_deepl = !m.cfg.deepl.is_empty();
-                });
-                self.save();
-            }
+            Act::Key(_) => self.key_set(0, ""),
+            Act::DeepL(_) => self.key_set(1, ""),
             Act::Autostart => { auto_set(!auto_on()); sh.with(|m| m.autostart = auto_on()); }
             Act::Sensor => {
                 let on = sh.with(|m| !m.cfg.sensor);
@@ -811,6 +808,14 @@ impl App {
         self.dirty = true;
     }
     fn clip(&mut self) {
+        if self.want.iter().any(|w| w.is_some()) {
+            if let Some(t) = clipboard::text() {
+                if let Some(i) = (0..2).find(|&i| self.want[i].is_some() && looks_key(i, &t)) {
+                    // в историю ключ не кладём
+                    return self.key_try(i, t.trim().to_string());
+                }
+            }
+        }
         let on = self.sh.with_quiet(|m| m.cfg.clips);
         let Some(c) = on.then(clipboard::read).flatten() else { return };
         self.sh.with(|m| {
@@ -851,7 +856,40 @@ impl App {
         }
         if on { self.sh.with(|m| m.key_bad = bad) }
     }
+    fn key_set(&mut self, i: usize, k: &str) {
+        let c = if k.is_empty() { String::new() } else { crypt(k.as_bytes(), true).map(|b| hexs(&b)).unwrap_or_default() };
+        self.want[i] = None;
+        self.sh.with(|m| {
+            let on = !c.is_empty();
+            m.key_msg[i].clear();
+            if i == 0 { m.cfg.key = c; m.has_key = on; if !on { m.ai.clear() } } else { m.cfg.deepl = c; m.has_deepl = on }
+            if on { m.toast(["ai", "lang"][i], ["Ключ Claude сохранён", "Ключ DeepL сохранён"][i], Some(true)) }
+        });
+        self.save();
+    }
+    /// Сначала спрашиваем у сервиса, живой ли ключ, потом сохраняем.
+    fn key_try(&mut self, i: usize, k: String) {
+        self.sh.with(|m| m.key_msg[i] = "Проверяю ключ".into());
+        let sh = self.sh.clone();
+        std::thread::spawn(move || {
+            let r = net::key_ok(i, &k);
+            if let Err(e) = &r { log(&format!("Ключ не проверен: {e}")) }
+            sh.with(|m| match r {
+                Ok(false) => m.key_msg[i] = "Ключ не подошёл, скопируй его заново".into(),
+                _ => m.key_in = Some((i, k)),
+            });
+        });
+    }
     fn bind_sync(&mut self) {
+        if let Some((i, k)) = self.sh.with_quiet(|m| m.key_in.take()) {
+            self.key_set(i, &k);
+        }
+        for i in 0..2 {
+            if self.want[i].is_some_and(|t| t.elapsed() > Duration::from_secs(900)) {
+                self.want[i] = None;
+                self.sh.with(|m| m.key_msg[i].clear());
+            }
+        }
         let b = self.ui.focus == Some(BIND);
         if b != self.bind {
             self.bind = b;

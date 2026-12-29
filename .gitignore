@@ -3,5 +3,6 @@ tw/
 tf/
 d/
 *.png
+!docs/*.png
 *.log
 installer/*.exe

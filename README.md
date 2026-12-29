@@ -1,49 +1,299 @@
 # LEVIATHAN Island
 
-Остров сверху экрана для Windows 10 и 11. Написан на Rust, без браузера внутри.
+**Динамический остров для Windows 10 и 11.** Плеер, запись экрана с мгновенным повтором, скриншоты, голосовой перевод, буфер обмена и чат с ИИ в одной панели сверху экрана.
 
-- **Музыка:** любой плеер, тексты песен, громкость каждой программы, выбор устройства звука
-- **Буфер:** история, закрепление, поиск, правка и перевод текста через Claude
-- **Снимки:** область, весь экран, текст с экрана, QR, пипетка, GIF, видео 60 кадров со звуком и микрофоном, мгновенный повтор до 5 минут
-- **Перевод голосом:** Whisper распознаёт речь на твоём ПК, переводит DeepL
-- **Заметки, погода, чат с Claude**
-- **Система:** процессор, видеокарта NVIDIA, память, температура CPU через PawnIO
-- **VPN** в одно нажатие: профиль Windows или бесплатный Cloudflare WARP
-- **Claude Code:** запросы разрешений кнопками
+[Скачать](../../releases/latest) · [Как пользоваться](#как-пользоваться) · [Проверить файл](#скачать-и-проверить) · [English](#english)
 
-## Установка
+![Главная вкладка](docs/home.png)
 
-Скачай `LEVIATHAN-Island-Setup.exe` из [последнего релиза](../../releases/latest) и запусти. Права администратора не нужны. Модель речи (190 МБ) установщик скачает сам. Датчик температуры процессора включается галочкой, он ставит драйвер [PawnIO](https://pawnio.eu) и один раз спросит права.
+> [!NOTE]
+> Программа написана на Rust, без браузера внутри. В покое занимает около 70 МБ памяти и почти не нагружает процессор. Во время записи и распознавания речи нагрузка выше.
 
-Любое сочетание меняется в настройках острова, раздел «Клавиши». Стандартные:
+## Что умеет
+
+| Раздел | Функции |
+|---|---|
+| **Остров** | Маленькая полоска сверху: часы, погода, текущий трек, таймер записи, уведомления. Раскрывается в панель, сворачивается сама |
+| **Музыка** | Spotify, YouTube в браузере и другие плееры, которые видит Windows. Обложка, перемотка, тексты песен, громкость каждой программы, выбор устройства звука |
+| **Снимки** | Область, весь экран, GIF области, текст с экрана, QR-код, пипетка |
+| **Запись экрана** | 30, 60 или 120 кадров, 720p, 1080p или размер экрана, три уровня качества, звук компьютера и микрофон |
+| **Мгновенный повтор** | Держит в запасе последние 30 секунд, 1, 3 или 5 минут и сохраняет их по клавише |
+| **Перевод** | Говоришь, программа распознаёт речь на твоём компьютере и переводит на один из 12 языков. Перевод сразу копируется |
+| **Буфер обмена** | История до 60 записей, поиск, закрепление, вставка чистым текстом, правка текста через ИИ |
+| **Чат с ИИ** | Вопросы Claude прямо из острова, нужен свой ключ |
+| **Заметки** | Несколько страниц, сохраняются сами |
+| **Погода** | Сейчас, по часам и на неделю |
+| **Система** | Процессор, видеокарта NVIDIA, память, температура, самые тяжёлые программы |
+| **VPN** | Включает профиль VPN из Windows или бесплатный Cloudflare WARP |
+| **Claude Code** | Запросы разрешений всплывают на острове с кнопками |
+
+![Остров в свёрнутом виде](docs/pill.png)
+
+## Как пользоваться
+
+### Установка
+
+1. Скачай `LEVIATHAN-Island-Setup.exe` со страницы [Releases](../../releases/latest).
+2. Запусти. Если Windows пишет «Неизвестный издатель», сначала [проверь файл](#скачать-и-проверить), потом нажми «Подробнее» → «Выполнить в любом случае». У программы нет платной цифровой подписи.
+3. Отметь, что поставить. Модель речи для перевода (190 МБ) скачается сама. Датчик температуры и VPN по желанию, для них Windows может спросить права администратора.
+
+### Первые шаги
+
+- **Открыть панель:** нажми на остров сверху или Ctrl+Shift+F9.
+- **Свернуть:** убери мышку с панели. Булавка слева внизу держит её открытой.
+- **Город для погоды:** вкладка «Погода».
+- **Не видно в игре:** остров прячется на полном экране. Это отключается в настройках.
+- **Не видно на стриме:** остров можно скрыть от OBS, Discord и скриншотов, тоже в настройках.
+
+### Запись и повтор
+
+1. В настройках выбери кадры, размер и качество. Там же включается микрофон.
+2. Запись начинается и останавливается по Ctrl+Shift+F7.
+3. Для повтора включи плитку «Повтор» на главной. Когда случится что-то интересное, нажми Ctrl+Shift+F6.
+
+Видео и снимки лежат в папке «Изображения\LEVIATHAN Island».
+
+### Голосовой перевод
+
+1. На вкладке «Перевод» выбери язык.
+2. Нажми Ctrl+Shift+F8, скажи фразу, нажми ещё раз.
+3. Перевод уже скопирован, вставляй его через Ctrl+V.
+
+![Вкладка перевода](docs/translate.png)
+
+### Ключи DeepL и Claude
+
+Программа работает и без них: тогда переводит MyMemory, а чат и правка текста выключены.
+
+1. Нажми «Где взять ключ» на вкладке «Перевод» или «Чат с ИИ».
+2. На открывшемся сайте войди в свой аккаунт, создай ключ и нажми «Копировать».
+3. Остров сам заметит ключ, проверит его и сохранит.
+
+У DeepL API есть бесплатный тариф. Claude API платный, оплата идёт по расходу напрямую Anthropic.
+
+### Клавиши
+
+Любое сочетание меняется в разделе «Настройки» → «Клавиши». Стандартные:
 
 | Клавиши | Действие |
 |---|---|
-| Ctrl+Shift+F6 | сохранить повтор |
-| Ctrl+Shift+F7 | начать и остановить запись экрана |
-| Ctrl+Shift+F8 | голосовой перевод |
-| Ctrl+Shift+F9 | открыть или закрыть |
-| Ctrl+Shift+F10 | снимок области |
-| Ctrl+Shift+F11 | текст с экрана |
-| Ctrl+Shift+F12 | пипетка |
+| Ctrl+Shift+F6 | Сохранить повтор |
+| Ctrl+Shift+F7 | Начать и остановить запись |
+| Ctrl+Shift+F8 | Голосовой перевод |
+| Ctrl+Shift+F9 | Открыть или закрыть остров |
+| Ctrl+Shift+F10 | Снимок области |
+| Ctrl+Shift+F11 | Текст с экрана |
+| Ctrl+Shift+F12 | Пипетка |
+
+### Обновление и удаление
+
+Новые версии остров находит сам, обновить можно в настройках. Удаляется он как обычная программа: «Параметры» → «Приложения».
+
+## Ограничения
+
+- Видеокарта показывается только NVIDIA.
+- Повтор и запись в 60 и 120 кадров требуют захвата через видеокарту. Без него запись идёт до 30 кадров, а повтор недоступен.
+- Cloudflare WARP не даёт выбрать страну и может не работать там, где его блокируют.
+- Тексты есть не для всех песен, для роликов YouTube они находятся редко.
+
+## Скачать и проверить
+
+Скачивай программу **только** со страницы [Releases](../../releases/latest).
+
+> [!IMPORTANT]
+> **Перед запуском сверь SHA-256.** Если в файле изменён хотя бы один байт, отпечаток будет другим.
+
+**SHA-256 файла `LEVIATHAN-Island-Setup.exe`, версия <!--ver-->1.2.2<!--/ver-->:**
+
+<code><!--sha-->8bd5faeb0a0381c3347e2d8c4a4ba09cea4e5419a01bcaa377e5429849293fb5<!--/sha--></code>
+
+1. Открой папку, куда скачался файл.
+2. Зажми **Shift**, нажми правой кнопкой по пустому месту и выбери **«Открыть в терминале»** или «Открыть окно PowerShell здесь».
+3. Вставь команду и нажми Enter:
+
+   ```powershell
+   Get-FileHash .\LEVIATHAN-Island-Setup.exe
+   ```
+
+4. Сравни строку **Hash** с отпечатком выше. Большие и маленькие буквы не важны.
+
+✅ Совпало: это оригинальный файл.
+
+❌ Не совпало: файл повреждён, изменён или это другая версия. Не запускай его и скачай заново.
 
 ## Что уходит в интернет
 
-- город: Open-Meteo
-- название трека: LRCLIB (можно выключить)
-- текст для перевода: DeepL, а без ключа MyMemory или Claude
-- вопросы в чат и текст для правки: Anthropic, по твоему ключу
-- проверка обновлений: GitHub
+| Что | Куда |
+|---|---|
+| Город | Open-Meteo |
+| Название трека, если включены тексты песен | LRCLIB |
+| Текст для перевода | DeepL, а без его ключа Claude или MyMemory |
+| Вопросы в чат и текст для правки | Anthropic, по твоему ключу |
+| Проверка обновлений | GitHub |
 
-Голос, снимки, заметки и история буфера остаются на компьютере. Ключи хранятся зашифрованными средствами Windows.
+Голос, снимки, записи, заметки и история буфера остаются на компьютере. Ключи зашифрованы средствами Windows.
 
-## Сборка
+## Обратная связь
+
+Ошибки и идеи пиши в [Issues](../../issues). К ошибке приложи скриншот и файл `log.txt` из папки `%LOCALAPPDATA%\LEVIATHAN Island`.
+
+Автор: **KASSIDY** · [Twitch](https://twitch.tv/kassidyTV) · [YouTube](https://youtube.com/@kassidyTTV) · [TikTok](https://tiktok.com/@kassidyTV) · [Telegram](https://t.me/kassidytv)
+
+## Лицензия
+
+Программа бесплатна для личного использования, в том числе на стримах и в видео. Распространять изменённые версии, перевыкладывать и продавать её без разрешения автора нельзя. Полный текст в [LICENSE.txt](LICENSE.txt), сторонние компоненты в [THIRD-PARTY.txt](THIRD-PARTY.txt).
+
+<details>
+<summary>Сборка из исходников</summary>
 
 ```
 cargo build --release
 makensis /INPUTCHARSET UTF8 installer\island.nsi
 ```
 
-Новая версия: поменяй `version` в `Cargo.toml` и отправь метку `v1.0.1`. GitHub соберёт установщик и опубликует релиз, а программы у людей предложат обновиться.
+</details>
 
-Чужие компоненты и лицензии: [LICENSES.txt](LICENSES.txt).
+---
+
+# English
+
+**A dynamic island for Windows 10 and 11.** Media player, screen recording with instant replay, screenshots, voice translation, clipboard history and AI chat in one panel at the top of your screen.
+
+[Download](../../releases/latest) · [How to use](#how-to-use) · [Verify the file](#download-and-verify)
+
+> [!NOTE]
+> The interface is currently in Russian only. Russian labels are given in brackets below so you can find your way around.
+>
+> The program is written in Rust with no browser inside. When idle it uses about 70 MB of memory and almost no CPU. Recording and speech recognition use more.
+
+## Features
+
+| Section | What it does |
+|---|---|
+| **Island** | A small bar at the top: clock, weather, current track, recording timer, notifications. Expands into a panel and collapses by itself |
+| **Music** («Музыка») | Spotify, YouTube in a browser and other players that Windows can see. Cover art, seeking, lyrics, per-app volume, audio device selection |
+| **Captures** | Area, full screen, area GIF, text from screen, QR code, colour picker |
+| **Screen recording** («Запись экрана») | 30, 60 or 120 fps, 720p, 1080p or native size, three quality levels, system sound and microphone |
+| **Instant replay** («Повтор») | Keeps the last 30 seconds, 1, 3 or 5 minutes ready and saves them with a hotkey |
+| **Translation** («Перевод») | Speak, and the program recognises your speech on your own PC and translates it into one of 12 languages. The result is copied automatically |
+| **Clipboard** («Буфер») | History of up to 60 items, search, pinning, plain text, AI text editing |
+| **AI chat** («Чат с ИИ») | Ask Claude right from the island, your own key is required |
+| **Notes** («Заметки») | Several pages, saved automatically |
+| **Weather** («Погода») | Now, hourly and for the week |
+| **System** («Система») | CPU, NVIDIA GPU, memory, temperature, heaviest apps |
+| **VPN** | Turns on a Windows VPN profile or the free Cloudflare WARP |
+| **Claude Code** | Permission requests pop up on the island with buttons |
+
+![System tab](docs/system.png)
+
+## How to use
+
+### Installation
+
+1. Download `LEVIATHAN-Island-Setup.exe` from [Releases](../../releases/latest).
+2. Run it. If Windows warns about an unknown publisher, [verify the file](#download-and-verify) first, then click "More info" → "Run anyway". The program has no paid code-signing certificate.
+3. Choose what to install. The speech model for translation (190 MB) downloads by itself. The temperature sensor and VPN are optional, and Windows may ask for administrator rights for them.
+
+### First steps
+
+- **Open the panel:** click the island at the top or press Ctrl+Shift+F9.
+- **Collapse it:** move the mouse away. The pin at the bottom left keeps it open.
+- **City for the weather:** the Weather tab («Погода»).
+- **Hidden in games:** the island hides in full screen. You can turn this off in Settings («Настройки»).
+- **Hidden on stream:** the island can be hidden from OBS, Discord and screenshots, also in Settings.
+
+### Recording and replay
+
+1. Choose frame rate, size and quality in Settings. The microphone is switched on there too.
+2. Press Ctrl+Shift+F7 to start and stop recording.
+3. For replay, turn on the «Повтор» tile on the home tab. When something worth keeping happens, press Ctrl+Shift+F6.
+
+Videos and screenshots are saved to `Pictures\LEVIATHAN Island`.
+
+### Voice translation
+
+1. Pick a language on the Translation tab.
+2. Press Ctrl+Shift+F8, say a phrase, press it again.
+3. The translation is already copied, paste it with Ctrl+V.
+
+### DeepL and Claude keys
+
+The program works without them: MyMemory does the translation, while chat and text editing stay off.
+
+1. Click «Где взять ключ» (get a key) on the Translation or AI chat tab.
+2. On the site that opens, sign in to your account, create a key and click Copy.
+3. The island notices the key, checks it and saves it.
+
+DeepL API has a free plan. Claude API is paid, and Anthropic bills you directly for usage.
+
+### Hotkeys
+
+Every shortcut can be changed in Settings → «Клавиши». Defaults:
+
+| Keys | Action |
+|---|---|
+| Ctrl+Shift+F6 | Save replay |
+| Ctrl+Shift+F7 | Start and stop recording |
+| Ctrl+Shift+F8 | Voice translation |
+| Ctrl+Shift+F9 | Open or close the island |
+| Ctrl+Shift+F10 | Capture an area |
+| Ctrl+Shift+F11 | Text from screen |
+| Ctrl+Shift+F12 | Colour picker |
+
+### Updating and removing
+
+The island finds new versions by itself, and you can update in Settings. Remove it like any other program: Windows Settings → Apps.
+
+## Limitations
+
+- Only NVIDIA graphics cards are shown.
+- Replay and recording at 60 and 120 fps need screen capture through the graphics card. Without it, recording runs at up to 30 fps and replay is unavailable.
+- Cloudflare WARP does not let you choose a country and may not work where it is blocked.
+- Lyrics are not available for every song and are rarely found for YouTube videos.
+
+## Download and verify
+
+Download the program **only** from [Releases](../../releases/latest).
+
+> [!IMPORTANT]
+> **Check the SHA-256 before running the file.** If even one byte has changed, the fingerprint will be different.
+
+**SHA-256 of `LEVIATHAN-Island-Setup.exe`, version <!--ver-->1.2.2<!--/ver-->:**
+
+<code><!--sha-->8bd5faeb0a0381c3347e2d8c4a4ba09cea4e5419a01bcaa377e5429849293fb5<!--/sha--></code>
+
+1. Open the folder with the downloaded file.
+2. Hold **Shift**, right-click an empty space and choose **"Open in Terminal"** or "Open PowerShell window here".
+3. Paste the command and press Enter:
+
+   ```powershell
+   Get-FileHash .\LEVIATHAN-Island-Setup.exe
+   ```
+
+4. Compare the **Hash** line with the fingerprint above. Letter case does not matter.
+
+✅ It matches: the file is original.
+
+❌ It does not match: the file is damaged, altered or a different version. Do not run it, download it again.
+
+## What goes online
+
+| What | Where |
+|---|---|
+| Your city | Open-Meteo |
+| Track title, if lyrics are on | LRCLIB |
+| Text to translate | DeepL, or Claude or MyMemory if there is no DeepL key |
+| Chat questions and text to edit | Anthropic, with your key |
+| Update checks | GitHub |
+
+Your voice, screenshots, recordings, notes and clipboard history stay on your computer. Keys are encrypted by Windows.
+
+## Feedback
+
+Report bugs and share ideas in [Issues](../../issues). For a bug, attach a screenshot and `log.txt` from `%LOCALAPPDATA%\LEVIATHAN Island`.
+
+Author: **KASSIDY** · [Twitch](https://twitch.tv/kassidyTV) · [YouTube](https://youtube.com/@kassidyTTV) · [TikTok](https://tiktok.com/@kassidyTV) · [Telegram](https://t.me/kassidytv)
+
+## License
+
+The program is free for personal use, including on streams and in videos. Distributing modified versions, re-uploading or selling it without the author's permission is not allowed. Full text: [LICENSE.txt](LICENSE.txt), third-party components: [THIRD-PARTY.txt](THIRD-PARTY.txt).

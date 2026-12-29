@@ -28,3 +28,19 @@ jobs:
           # релиз могли создать кнопкой на сайте, тогда только прикладываем установщик
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "LEVIATHAN Island $GITHUB_REF_NAME" --generate-notes
           gh release upload "$GITHUB_REF_NAME" installer/LEVIATHAN-Island-Setup.exe --clobber
+      - name: Отпечаток в описании
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(sha256sum installer/LEVIATHAN-Island-Setup.exe | cut -c1-64)
+          test ${#SHA} = 64
+          printf '\n**SHA-256** `LEVIATHAN-Island-Setup.exe`:\n`%s`\n' "$SHA" | cat docs/release-notes.md - > notes.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          git fetch --depth 1 origin main
+          git checkout -f -B main FETCH_HEAD
+          sed -E -i "s|<!--sha-->[^<]*<!--/sha-->|<!--sha-->$SHA<!--/sha-->|; s|<!--ver-->[^<]*<!--/ver-->|<!--ver-->${GITHUB_REF_NAME#v}<!--/ver-->|" README.md
+          test "$(grep -c "$SHA" README.md)" = 2
+          git config user.name kassidyus
+          git config user.email 102920735+kassidyus@users.noreply.github.com
+          git diff --quiet || { git commit -am "Отпечаток $GITHUB_REF_NAME"; git push origin main; }
