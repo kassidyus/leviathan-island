@@ -219,6 +219,9 @@ pub fn gpu_test() {
     log(&format!("видеокарта: {} {}, показаний {}, нагрузка {:.1}, память {:.2} из {:.2}, {:?} {:?} {:?}", g.name, a.key, a.vals(a.load).len(), g.load, g.used, g.total, g.temp, g.power, g.fan));
 }
 
+pub fn name_of(pid: u32) -> String {
+    procs().into_iter().find(|p| p.pid == pid).map_or(String::new(), |p| p.name)
+}
 pub fn run(sh: Shared) {
     let mut any = None;
     let mut nv = Nv::open();

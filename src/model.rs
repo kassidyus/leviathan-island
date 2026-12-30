@@ -602,6 +602,10 @@ pub fn game_like(class: &str) -> bool {
     const NOT: [&str; 20] = ["Chrome_WidgetWin", "Mozilla", "Qt", "ApplicationFrameWindow", "Windows.UI.", "mpv", "MediaPlayerClassic", "PotPlayer", "PPTFrameClass", "screenClass", "CabinetWClass", "TscShellContainerClass", "WindowsScreenSaverClass", "Progman", "WorkerW", "Shell_", "LEVIATHAN", "XamlExplorerHostIslandWindow", "ForegroundStaging", "MultitaskingViewFrame"];
     !class.is_empty() && !NOT.iter().any(|n| class.starts_with(n))
 }
+/// Окно известного игрового движка: такая игра узнаётся и в обычном окне.
+pub fn engine(class: &str) -> bool {
+    ["UnrealWindow", "UnityWndClass", "SDL_app", "Valve001", "Respawn001", "CryENGINE", "RiotWindowClass", "GLFW30", "LWJGL", "grcWindow"].contains(&class)
+}
 /// Общая нагрузка видеокарты: у каждого блока складываем процессы и берём самый занятый блок, как диспетчер задач.
 /// Имя показания: pid_1_luid_0x0_0xAB_phys_0_eng_3_engtype_3D.
 pub fn gpu_load(v: &[(String, f64)], luid: &str) -> f32 {
@@ -648,6 +652,7 @@ mod t {
         for c in ["Chrome_WidgetWin_1", "MozillaWindowClass", "Qt683QWindowIcon", "Shell_TrayWnd", "LEVIATHAN-Island-Select", ""] {
             assert!(!game_like(c), "{c}");
         }
+        assert!(engine("UnrealWindow") && !engine("Chrome_WidgetWin_1"));
         let mut m = Model { game: true, ..Default::default() };
         assert!(m.ai_shut());
         m.cfg.game_ai = true;

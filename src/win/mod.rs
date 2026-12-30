@@ -669,6 +669,17 @@ impl App {
             Self::covers(f, &self.mon)
         }
     }
+    /// Игра в обычном окне. Клиент Steam сделан на том же SDL, его отличаем по имени программы.
+    /// Имя берём из общего списка процессов, саму игру не открываем.
+    fn windowed(f: HWND) -> bool {
+        let c = Self::class(f);
+        if c != "SDL_app" {
+            return engine(&c);
+        }
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(f, Some(&mut pid)) };
+        !sys::name_of(pid).to_lowercase().starts_with("steam")
+    }
     /// Игра на любом мониторе. Свернул её или ушёл на второй экран, она всё ещё идёт.
     fn game(&mut self) {
         unsafe {
@@ -677,10 +688,10 @@ impl App {
                 GetMonitorInfoW(MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() && Self::covers(f, &i.rcMonitor)
             };
             let f = GetForegroundWindow();
-            if !f.0.is_null() && f != self.h && f != GetDesktopWindow() && f != GetShellWindow() && self.play != Some(f) && game_like(&Self::class(f)) && own(f) {
+            if !f.0.is_null() && f != self.h && f != GetDesktopWindow() && f != GetShellWindow() && self.play != Some(f) && (game_like(&Self::class(f)) && own(f) || Self::windowed(f)) {
                 self.play = Some(f);
             }
-            if self.play.is_some_and(|p| !IsWindow(Some(p)).as_bool() || !IsWindowVisible(p).as_bool() || !(IsIconic(p).as_bool() || own(p))) {
+            if self.play.is_some_and(|p| !IsWindow(Some(p)).as_bool() || !IsWindowVisible(p).as_bool() || !(IsIconic(p).as_bool() || own(p) || engine(&Self::class(p)))) {
                 self.play = None;
             }
         }
