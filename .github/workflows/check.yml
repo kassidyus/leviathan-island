@@ -79,6 +79,10 @@ jobs:
           Get-Content $f -Encoding utf8 | Select-Object -Skip $n
           Get-ChildItem "$g\speech" -Recurse -File | ForEach-Object { "$($_.FullName.Substring($g.Length)) $($_.Length)" }
           if ((Test-Path "$g\speech\ru") -or !(Test-Path "$g\speech\ru4\tokens.txt")) { exit 1 }
+      - name: Игровой режим
+        timeout-minutes: 3
+        shell: pwsh
+        run: tools\game-test.ps1
       - name: ИИ и видеокарта
         timeout-minutes: 4
         shell: pwsh

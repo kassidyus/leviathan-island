@@ -1267,6 +1267,19 @@ impl Cx<'_, '_> {
 
     /// Кто отвечает в чате, его ключ и сам разговор.
     fn ai(&mut self, q: R) {
+        if self.m.ai_shut() {
+            self.head(q.x, q.y + 25.0, "Идёт игра, чат выключен");
+            for (i, s) in ["Античиты настороженно относятся к ИИ рядом с игрой.", "Закроешь игру, и чат включится сам. Переписка на месте."].iter().enumerate() {
+                self.c.text(q.x, q.y + 58.0 + i as f32 * 24.0, F::Text, 17.0, FOG, s);
+            }
+            if self.btn(r(q.x, q.y + 104.0, 230.0, 38.0), "", "Всё равно включить", false) {
+                self.m.cfg.game_ai = true;
+                self.act(Act::Save);
+            }
+            self.c.text(q.x, q.y + 168.0, F::Text, 16.0, DIM, "Вернуть обратно: Настройки, «Чат с ИИ в играх».");
+            self.c.beast(q.right() - 250.0, q.b() - 220.0, 250.0, 20, 0.0);
+            return;
+        }
         // кто отвечает: выбранный светлый, у остальных точка, если ключ уже есть
         let cur = self.m.cfg.ai_i();
         let cw = (q.w - 6.0 * (AIS.len() - 1) as f32) / AIS.len() as f32;
@@ -1730,12 +1743,18 @@ impl Cx<'_, '_> {
         rows.push(("Микрофон", "Для перевода и записи экрана".into(), Err(&mic)));
         rows.push(("Подтягивать тихий голос", "Если говоришь негромко, усилит запись перед распознаванием".into(), Ok(cfg.boost)));
         rows.push(("Кнопки и разделы", "Что показывать на главной и слева".into(), Err("Настроить")));
+        let ask = "Выключено: пока идёт игра, скрытие снимается само. Читы прячутся так же";
+        rows.push(("Скрывать от записи в играх", if cfg.game_cap { "Включено: античит может принять остров за чит".into() } else { ask.into() }, Ok(cfg.game_cap)));
+        rows.push(("Чат с ИИ в играх", if cfg.game_ai { "Включено: некоторые игры не советуют держать ИИ рядом".into() } else { "Выключено: пока идёт игра, чат и правка текста закрыты".into() }, Ok(cfg.game_ai)));
         rows.push(("LEVIATHAN Island", format!("Версия {VERSION}"), Err("Выйти")));
         let rh = 60.0;
         let s = self.scroll("set", l, rows.len() as f32 * rh);
         let vis = l.has(self.mp());
-        for (i, (t, d, c)) in rows.iter().enumerate() {
-            let k = r(l.x, l.y + i as f32 * rh - s, l.w - 8.0, rh);
+        // игровые переключатели показываем сразу под их обычными соседями
+        let n = rows.len();
+        for (at, i) in [0, n - 3, 1, n - 2].into_iter().chain(2..n - 3).chain([n - 1]).enumerate() {
+            let (t, d, c) = &rows[i];
+            let k = r(l.x, l.y + at as f32 * rh - s, l.w - 8.0, rh);
             if k.b() < l.y || k.y > l.b() {
                 continue;
             }
@@ -1810,6 +1829,8 @@ impl Cx<'_, '_> {
                     Act::Mic
                 }
                 29 => { g.boost = !g.boost; Act::Save }
+                31 => { g.game_cap = !g.game_cap; Act::Moved }
+                32 => { g.game_ai = !g.game_ai; Act::Save }
                 30 => { self.u.tab = 0; self.u.edit = true; Act::Save }
                 _ => Act::Quit,
             };

@@ -44,9 +44,20 @@
 - **Лишние кнопки:** «Настроить кнопки» на главной. Там же прячутся разделы слева. Пипетка и GIF сначала выключены.
 - **Город для погоды:** вкладка «Погода».
 - **Не видно в игре:** остров прячется на полном экране. Это отключается в настройках.
-- **Не видно на стриме:** остров можно скрыть от OBS, Discord и скриншотов, тоже в настройках.
+- **Не видно на стриме:** остров можно скрыть от OBS, Discord и скриншотов, тоже в настройках. Во время игры скрытие снимается, см. ниже.
 
 ![Выбор кнопок и разделов](docs/customise.png)
+
+### Игры и античиты
+
+Остров не открывает процесс игры, не читает её память и не нажимает за тебя кнопки. Но гарантии, что ни один античит не придерётся, дать нельзя: правила у каждой игры свои.
+
+Когда игра идёт на весь экран, остров сам:
+
+- **перестаёт скрываться от записи**: читы прячутся так же. Если откроешь остров в игре, его увидят на стриме;
+- **закрывает чат с ИИ и правку текста**: некоторые игры не советуют держать ИИ рядом. Перевод без ключа DeepL идёт через MyMemory.
+
+Закроешь игру, и всё вернётся. Оставить что-то включённым можно в настройках: «Скрывать от записи в играх» и «Чат с ИИ в играх». Игру в окне остров не узнаёт. До запуска игры скрытие ещё включено, поэтому для полного спокойствия выключи «Не показывать на стриме и записи» совсем.
 
 ### Запись и повтор
 
@@ -237,7 +248,18 @@ makensis /INPUTCHARSET UTF8 installer\island.nsi
 - **Buttons you do not need:** «Настроить кнопки» (customise buttons) on the home tab. You can hide sections on the left there too. The colour picker and GIF are off at first.
 - **City for the weather:** the Weather tab («Погода»).
 - **Hidden in games:** the island hides in full screen. You can turn this off in Settings («Настройки»).
-- **Hidden on stream:** the island can be hidden from OBS, Discord and screenshots, also in Settings.
+- **Hidden on stream:** the island can be hidden from OBS, Discord and screenshots, also in Settings. This is lifted while a game is running, see below.
+
+### Games and anti-cheats
+
+The island does not open the game process, read its memory or press keys for you. Still, no one can promise that every anti-cheat will be fine with it: each game has its own rules.
+
+While a game is in full screen, the island by itself:
+
+- **stops hiding from capture**, because cheats hide the same way. If you open the island in a game, viewers will see it on stream;
+- **closes the AI chat and text editing**, because some games advise against running AI next to them. Without a DeepL key, translation goes through MyMemory.
+
+Close the game and everything comes back. You can keep either one on in Settings: «Скрывать от записи в играх» (hide from capture in games) and «Чат с ИИ в играх» (AI chat in games). Games in a window are not detected. Hiding is still on before the game starts, so to be extra safe turn off «Не показывать на стриме и записи» (hide on stream) altogether.
 
 ### Recording and replay
 

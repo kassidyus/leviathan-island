@@ -130,6 +130,9 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 /// Пустая строка — ChatGPT по подписке.
 fn api_key(m: &Model) -> Option<String> {
+    if m.ai_shut() {
+        return None;
+    }
     let i = m.cfg.ai_i();
     if i == AI_GPT && m.gpt.is_some() {
         return Some(String::new());
@@ -202,6 +205,7 @@ struct App {
     blink: Instant,
     next_blink: f32,
     full: bool,
+    play: Option<HWND>, // окно идущей игры
     force: bool,
     check: Instant,
     minute: u16,
@@ -339,7 +343,7 @@ pub fn main(a: &[String]) {
             std::thread::sleep(Duration::from_secs(6 * 3600));
         }
     }));
-    let mut app = App { h, sh, ui: Ui::default(), fonts: Fonts::new(), surf: None, s: 1.0, mon: RECT::default(), dirty: true, moving: true, last: Instant::now(), leave: None, enter: None, blink: Instant::now(), next_blink: 4.0, full: false, force: false, check: Instant::now(), minute: 99, track: false, aud, med, wea, ans, token, rel, quit: false, due: Instant::now(), want: [None; DL + 1], bind: false };
+    let mut app = App { h, sh, ui: Ui::default(), fonts: Fonts::new(), surf: None, s: 1.0, mon: RECT::default(), dirty: true, moving: true, last: Instant::now(), leave: None, enter: None, blink: Instant::now(), next_blink: 4.0, full: false, play: None, force: false, check: Instant::now(), minute: 99, track: false, aud, med, wea, ans, token, rel, quit: false, due: Instant::now(), want: [None; DL + 1], bind: false };
     app.place();
     app.tray(true);
     unsafe {
@@ -514,14 +518,14 @@ impl App {
                 true.into()
             }
             let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&mut v as *mut _ as isize));
-            let (n, sc, cap) = self.sh.with(|m| { m.monitors = v.len(); let p = shot::primary(); m.screen = (p.right as u32, p.bottom as u32); (m.cfg.monitor, m.cfg.scale, m.cfg.hide_cap) });
+            let (n, sc) = self.sh.with(|m| { m.monitors = v.len(); let p = shot::primary(); m.screen = (p.right as u32, p.bottom as u32); (m.cfg.monitor, m.cfg.scale) });
             self.mon = v.get(n).or(v.first()).copied().unwrap_or(RECT { left: 0, top: 0, right: 1920, bottom: 1080 });
             let hm = MonitorFromPoint(POINT { x: self.mon.left + 5, y: self.mon.top + 5 }, MONITOR_DEFAULTTONEAREST);
             let (mut dx, mut dy) = (96, 96);
             let _ = GetDpiForMonitor(hm, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
             let room = ((self.mon.right - self.mon.left) as f32 / PW).min((self.mon.bottom - self.mon.top) as f32 / PH);
             self.s = (dx as f32 / 96.0 * sc).min(room);
-            let _ = SetWindowDisplayAffinity(self.h, if cap { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
+            self.veil();
             self.surf = None;
             self.dirty = true;
             self.moving = true;
@@ -581,6 +585,7 @@ impl App {
         // полноэкранная игра на этом мониторе?
         if now - self.check > Duration::from_millis(900) {
             self.check = now;
+            self.game();
             let f = self.sh.with_quiet(|m| m.cfg.hide_full) && self.fullscreen();
             if f != self.full {
                 self.full = f;
@@ -638,21 +643,59 @@ impl App {
             self.frame();
         }
     }
+    /// Окно занимает весь этот монитор. Обычное развёрнутое окно с заголовком не считается.
+    fn covers(f: HWND, m: &RECT) -> bool {
+        unsafe {
+            let mut q = RECT::default();
+            let _ = GetWindowRect(f, &mut q);
+            let cap = GetWindowLongPtrW(f, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+            q.left <= m.left && q.top <= m.top && q.right >= m.right && q.bottom >= m.bottom && !(cap && IsZoomed(f).as_bool())
+        }
+    }
+    fn class(f: HWND) -> String {
+        let mut c = [0u16; 64];
+        let n = unsafe { GetClassNameW(f, &mut c) } as usize;
+        String::from_utf16_lossy(&c[..n])
+    }
     fn fullscreen(&self) -> bool {
         unsafe {
             let f = GetForegroundWindow();
             if f.0.is_null() || f == self.h || f == GetDesktopWindow() || f == GetShellWindow() {
                 return false;
             }
-            let mut c = [0u16; 64];
-            let n = GetClassNameW(f, &mut c) as usize;
-            if ["Progman", "WorkerW", "Shell_TrayWnd", "LEVIATHAN-Island-Select", "XamlExplorerHostIslandWindow", "Windows.UI.Core.CoreWindow"].contains(&String::from_utf16_lossy(&c[..n]).as_str()) {
+            if ["Progman", "WorkerW", "Shell_TrayWnd", "LEVIATHAN-Island-Select", "XamlExplorerHostIslandWindow", "Windows.UI.Core.CoreWindow"].contains(&Self::class(f).as_str()) {
                 return false;
             }
-            let mut q = RECT::default();
-            let _ = GetWindowRect(f, &mut q);
-            let m = self.mon;
-            q.left <= m.left && q.top <= m.top && q.right >= m.right && q.bottom >= m.bottom
+            Self::covers(f, &self.mon)
+        }
+    }
+    /// Игра на любом мониторе. Свернул её или ушёл на второй экран, она всё ещё идёт.
+    fn game(&mut self) {
+        unsafe {
+            let own = |f: HWND| {
+                let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                GetMonitorInfoW(MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() && Self::covers(f, &i.rcMonitor)
+            };
+            let f = GetForegroundWindow();
+            if !f.0.is_null() && f != self.h && f != GetDesktopWindow() && f != GetShellWindow() && self.play != Some(f) && game_like(&Self::class(f)) && own(f) {
+                self.play = Some(f);
+            }
+            if self.play.is_some_and(|p| !IsWindow(Some(p)).as_bool() || !IsWindowVisible(p).as_bool() || !(IsIconic(p).as_bool() || own(p))) {
+                self.play = None;
+            }
+        }
+        let on = self.play.is_some();
+        if self.sh.with_quiet(|m| std::mem::replace(&mut m.game, on) != on) {
+            log(if on { "Идёт игра: скрытие от записи и чат по настройкам для игр" } else { "Игра закрыта" });
+            self.veil();
+            self.dirty = true;
+        }
+    }
+    /// Скрытие от записи. В игре снимаем: читы прячутся так же, и античит может принять остров за чит.
+    fn veil(&self) {
+        let on = self.sh.with_quiet(|m| m.cfg.hide_cap && (!m.game || m.cfg.game_cap));
+        unsafe {
+            let _ = SetWindowDisplayAffinity(self.h, if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE });
         }
     }
     fn frame(&mut self) {
@@ -788,6 +831,7 @@ impl App {
             Act::Folder => open(&shot::folder().display().to_string()),
             Act::City(c) => { let _ = self.wea.send(Some(c)); }
             Act::Weather => { let _ = self.wea.send(None); }
+            Act::Ai if sh.with(|m| m.ai_shut()) => sh.with(|m| { m.ai_wait = false; m.ai_back = m.ai.pop().map(|x| x.1) }),
             Act::Ai => {
                 let (i, k, h) = sh.with(|m| (m.cfg.ai_i(), api_key(m), m.ai.clone()));
                 std::thread::spawn(move || {

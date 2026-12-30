@@ -13,6 +13,8 @@ pub struct Cfg {
     pub hover: bool,
     pub hide_full: bool,
     pub hide_cap: bool,
+    pub game_cap: bool, // скрывать от записи и во время игры
+    pub game_ai: bool, // чат с ИИ и во время игры
     pub clips: bool,
     pub lyrics: bool,
     pub upd: bool,
@@ -47,7 +49,7 @@ pub struct Cfg {
 }
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { hover: false, hide_full: true, hide_cap: true, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), ai: String::new(), gpt_seen: false, ai_keys: Default::default(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, tiles: tiles0(), hide: vec![], vpn: String::new(), keys: KEYS0 }
+        Cfg { hover: false, hide_full: true, hide_cap: true, game_cap: false, game_ai: false, clips: true, lyrics: true, upd: true, sensor: false, scale: 1.0, monitor: 0, city: String::new(), lat: 0.0, lon: 0.0, key: String::new(), ai: String::new(), gpt_seen: false, ai_keys: Default::default(), notes: vec![String::new()], pins: vec![], lang: "en".into(), deepl: String::new(), mic: false, replay: 0, keep: 180, fps: 60, res: 0, qual: 1, ru: true, mic_dev: String::new(), mic_name: String::new(), boost: true, tiles: tiles0(), hide: vec![], vpn: String::new(), keys: KEYS0 }
     }
 }
 
@@ -467,6 +469,7 @@ pub struct Model {
     pub claude: bool,
     pub autostart: bool,
     pub pawn: bool,
+    pub game: bool, // идёт игра на весь экран
     pub screen: (u32, u32),
     pub warp: bool,
     pub vpn_busy: String, // чем занят, пусто — ничем
@@ -484,6 +487,10 @@ pub struct Model {
     pub monitors: usize,
 }
 impl Model {
+    /// Закрыт ли ИИ на время игры.
+    pub fn ai_shut(&self) -> bool {
+        self.game && !self.cfg.game_ai
+    }
     pub fn ai_on(&self, i: usize) -> bool {
         self.has_ai[i] || i == AI_GPT && self.gpt.is_some()
     }
@@ -590,6 +597,11 @@ pub fn tongue(t: &str) -> &'static str {
     let ru = t.chars().filter(|c| matches!(c, 'а'..='я' | 'А'..='Я' | 'ё' | 'Ё')).count();
     if t.chars().filter(|c| c.is_ascii_alphabetic()).count() > ru * 3 { "en" } else { "ru" }
 }
+/// Похоже ли полноэкранное окно на игру. Смотрим только на вид окна: сам процесс игры не открываем, античитам это не нравится.
+pub fn game_like(class: &str) -> bool {
+    const NOT: [&str; 20] = ["Chrome_WidgetWin", "Mozilla", "Qt", "ApplicationFrameWindow", "Windows.UI.", "mpv", "MediaPlayerClassic", "PotPlayer", "PPTFrameClass", "screenClass", "CabinetWClass", "TscShellContainerClass", "WindowsScreenSaverClass", "Progman", "WorkerW", "Shell_", "LEVIATHAN", "XamlExplorerHostIslandWindow", "ForegroundStaging", "MultitaskingViewFrame"];
+    !class.is_empty() && !NOT.iter().any(|n| class.starts_with(n))
+}
 /// Общая нагрузка видеокарты: у каждого блока складываем процессы и берём самый занятый блок, как диспетчер задач.
 /// Имя показания: pid_1_luid_0x0_0xAB_phys_0_eng_3_engtype_3D.
 pub fn gpu_load(v: &[(String, f64)], luid: &str) -> f32 {
@@ -627,6 +639,19 @@ mod t {
             }
         }
         assert!(!looks_key(4, "sk-ключ"));
+    }
+    #[test]
+    fn games() {
+        for c in ["UnrealWindow", "UnityWndClass", "SDL_app", "Valve001", "GLFW30"] {
+            assert!(game_like(c), "{c}");
+        }
+        for c in ["Chrome_WidgetWin_1", "MozillaWindowClass", "Qt683QWindowIcon", "Shell_TrayWnd", "LEVIATHAN-Island-Select", ""] {
+            assert!(!game_like(c), "{c}");
+        }
+        let mut m = Model { game: true, ..Default::default() };
+        assert!(m.ai_shut());
+        m.cfg.game_ai = true;
+        assert!(!m.ai_shut());
     }
     #[test]
     fn tongues() {

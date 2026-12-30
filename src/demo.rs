@@ -98,9 +98,9 @@ pub fn run(dir: &str) {
     m.vpn_err.clear();
     m.exit.clear();
     u.tab = 9;
-    u.scroll.insert("set", 790.0);
+    u.scroll.insert("set", 910.0);
     shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/set2.png"));
-    u.scroll.insert("set", 1200.0);
+    u.scroll.insert("set", 1320.0);
     m.cfg.keys[1] = 2 << 16 | 0x2C;
     m.cfg.keys[3] = 0;
     m.key_bad[4] = true;
@@ -155,6 +155,9 @@ pub fn run(dir: &str) {
         m.cfg.ai = a.id.into();
         shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/ai_{}.png", a.id));
     }
+    m.game = true;
+    shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/game.png"));
+    m.game = false;
     m.cfg.ai = "openai".into();
     m.key_msg[AI_GPT].clear();
     shot(&mut u, &mut m, &mut f, 1.5, &format!("{dir}/gpt1.png"));
